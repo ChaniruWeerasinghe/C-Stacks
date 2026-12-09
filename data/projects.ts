@@ -88,7 +88,7 @@ export const webTools: Project[] = [
     eyebrow: "Text-to-Speech",
     title: "Resonance",
     description: "Free Windows desktop app turning written notes into natural speech with offline neural voices or online Edge TTS.",
-    link: "https://chaniruweerasinghe.github.io/Resonance/",
+    link: "https://resonance.cstacks.app/",
     themeColor: "#6366f1", // Indigo
   },
   {

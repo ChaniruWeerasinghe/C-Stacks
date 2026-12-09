@@ -15,6 +15,6 @@
 - **TurboCompress** (Utility): Compress files efficiently on the fly. — https://chanii2024.github.io/turbo-compress/
 - **Studio AI** (AI Tool): Next-gen AI tools for creative studios. — https://chanii2024.github.io/studio-ai/
 - **Morphix** (Media Converter): Universal media and image converter for fast, effortless format transformations. — https://chaniruweerasinghe.github.io/Morphix/
-- **Resonance** (Text-to-Speech): Free Windows desktop app turning written notes into natural speech with offline neural voices or online Edge TTS. — https://chaniruweerasinghe.github.io/Resonance/
+- **Resonance** (Text-to-Speech): Free Windows desktop app turning written notes into natural speech with offline neural voices or online Edge TTS. — https://resonance.cstacks.app/
 - **Lumina** (Media Player): Hardware-accelerated local audio and 4K/8K video player with a 10-band EQ, synced lyrics, and smart playlists. — https://lumina-streaming-web.web.app/
 - **Clipper YT** (Video Utility): Trim and share precise YouTube moments with friends instantly using exact start and end times. — https://clipper.cstacks.app/
