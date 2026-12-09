@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
+import { webTools } from "@/data/projects";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -13,7 +14,10 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://c-stacks-livid.vercel.app"),
+  metadataBase: new URL("https://cstacks.app"),
+  alternates: {
+    canonical: "https://cstacks.app",
+  },
   title: "C-Stacks | Digital Experiences & Web Tools",
   description: "A curated collection of digital experiences, interactive utilities, and premium web interfaces crafted by Chaniru Weerasinghe.",
   keywords: [
@@ -32,6 +36,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "C-Stacks | Digital Experiences & Web Tools",
     description: "A curated collection of digital experiences, interactive utilities, and premium web interfaces.",
+    url: "https://cstacks.app",
     siteName: "C-Stacks",
     images: [
       {
@@ -68,12 +73,75 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const allProjects = webTools.filter((tool) => !tool.comingSoon);
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Organization",
+        "@id": "https://cstacks.app/#organization",
+        name: "C-Stacks",
+        url: "https://cstacks.app",
+        email: "hello@cstacks.app",
+        logo: "https://cstacks.app/Social-Preview.png",
+        founder: {
+          "@type": "Person",
+          name: "Chaniru Weerasinghe",
+          url: "https://github.com/ChaniruWeerasinghe",
+        },
+        sameAs: [
+          "https://github.com/ChaniruWeerasinghe",
+          "https://github.com/Chanii2024",
+          "https://www.linkedin.com/in/chaniru-weerasinghe-36aa2a326/",
+        ],
+        knowsAbout: [
+          "Web Tools",
+          "Frontend Development",
+          "Privacy-First Utilities",
+          "Next.js",
+          "React",
+        ],
+      },
+      {
+        "@type": "WebSite",
+        "@id": "https://cstacks.app/#website",
+        url: "https://cstacks.app",
+        name: "C-Stacks",
+        description:
+          "A curated collection of digital experiences, interactive utilities, and premium web interfaces crafted by Chaniru Weerasinghe.",
+        publisher: { "@id": "https://cstacks.app/#organization" },
+      },
+      {
+        "@type": "ItemList",
+        name: "C-Stacks Web Tools & Projects",
+        itemListElement: allProjects.map((project, index) => ({
+          "@type": "ListItem",
+          position: index + 1,
+          item: {
+            "@type": "SoftwareApplication",
+            name: project.title,
+            description: project.description,
+            url: project.link,
+            applicationCategory: project.eyebrow,
+            operatingSystem: "Web",
+          },
+        })),
+      },
+    ],
+  };
+
   return (
     <html
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body className="min-h-full flex flex-col">
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        />
+        {children}
+      </body>
     </html>
   );
 }

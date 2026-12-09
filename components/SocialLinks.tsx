@@ -4,7 +4,11 @@ import React, { useState } from "react";
 import { FaGithub, FaLinkedin, FaInstagram, FaFacebook } from "react-icons/fa";
 import { motion, AnimatePresence } from "framer-motion";
 
-export default function SocialLinks() {
+interface SocialLinksProps {
+  compact?: boolean;
+}
+
+export default function SocialLinks({ compact = false }: SocialLinksProps) {
   const [isGithubHovered, setIsGithubHovered] = useState(false);
 
   return (
@@ -54,12 +58,16 @@ export default function SocialLinks() {
       <a href="https://www.linkedin.com/in/chaniru-weerasinghe-36aa2a326/" target="_blank" rel="noopener noreferrer" className="text-gray-400 hover:text-[#0a66c2] transition-colors duration-200 flex items-center justify-center p-2 rounded-full hover:bg-[#0a66c2]/10">
         <FaLinkedin className="w-5 h-5 sm:w-6 sm:h-6" />
       </a>
-      <a href="https://www.instagram.com/chaniruweerasinghe" target="_blank" rel="noopener noreferrer" className="text-gray-400 hover:text-[#e1306c] transition-colors duration-200 flex items-center justify-center p-2 rounded-full hover:bg-[#e1306c]/10">
-        <FaInstagram className="w-5 h-5 sm:w-6 sm:h-6" />
-      </a>
-      <a href="https://web.facebook.com/Chanii2003/" target="_blank" rel="noopener noreferrer" className="text-gray-400 hover:text-[#1877f2] transition-colors duration-200 flex items-center justify-center p-2 rounded-full hover:bg-[#1877f2]/10">
-        <FaFacebook className="w-5 h-5 sm:w-6 sm:h-6" />
-      </a>
+      {!compact && (
+        <>
+          <a href="https://www.instagram.com/chaniruweerasinghe" target="_blank" rel="noopener noreferrer" className="text-gray-400 hover:text-[#e1306c] transition-colors duration-200 flex items-center justify-center p-2 rounded-full hover:bg-[#e1306c]/10">
+            <FaInstagram className="w-5 h-5 sm:w-6 sm:h-6" />
+          </a>
+          <a href="https://web.facebook.com/Chanii2003/" target="_blank" rel="noopener noreferrer" className="text-gray-400 hover:text-[#1877f2] transition-colors duration-200 flex items-center justify-center p-2 rounded-full hover:bg-[#1877f2]/10">
+            <FaFacebook className="w-5 h-5 sm:w-6 sm:h-6" />
+          </a>
+        </>
+      )}
     </div>
   );
 }

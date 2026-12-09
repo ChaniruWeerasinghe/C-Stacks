@@ -7,6 +7,7 @@ export interface Project {
   themeColor: string;
   image?: string;
   usePlaceholder?: boolean;
+  comingSoon?: boolean;
 }
 
 export const webTools: Project[] = [
@@ -74,12 +75,39 @@ export const webTools: Project[] = [
   },
   {
     id: "wt-8",
-    eyebrow: "Productivity",
-    title: "TaskTrace",
-    description: "A collaborative task and todo manager.",
-    link: "https://tasktrace-todo.web.app/",
-    themeColor: "#f59e0b", // Amber
-    image: "/previews/tasktrace.png",
+    eyebrow: "Media Converter",
+    title: "Morphix",
+    description: "Launching soon — almost done! We're optimizing for the best experience. Stay tuned.",
+    link: "#",
+    themeColor: "#a855f7", // Purple
+    image: "https://s0.wp.com/mshots/v1/https%3A%2F%2Fchaniruweerasinghe.github.io%2FMorphix%2F?w=800",
+    comingSoon: true,
+  },
+  {
+    id: "wt-9",
+    eyebrow: "Text-to-Speech",
+    title: "Resonance",
+    description: "Free Windows desktop app turning written notes into natural speech with offline neural voices or online Edge TTS.",
+    link: "https://chaniruweerasinghe.github.io/Resonance/",
+    themeColor: "#6366f1", // Indigo
+  },
+  {
+    id: "wt-10",
+    eyebrow: "Media Player",
+    title: "Lumina",
+    description: "Launching soon — almost done! We're optimizing for the best experience. Stay tuned.",
+    link: "#",
+    themeColor: "#14b8a6", // Teal
+    image: "https://s0.wp.com/mshots/v1/https%3A%2F%2Flumina-streaming-web.web.app%2F?w=800",
+    comingSoon: true,
+  },
+  {
+    id: "wt-11",
+    eyebrow: "Video Utility",
+    title: "Clipper YT",
+    description: "Trim and share precise YouTube moments with friends instantly using exact start and end times.",
+    link: "https://clipper-yt-app.web.app/",
+    themeColor: "#ef4444", // Red
   }
 ];
 

@@ -1,8 +1,7 @@
 "use client";
 
-import React, { useState } from "react";
-import { FaGithub, FaLinkedin, FaInstagram, FaFacebook } from "react-icons/fa";
-import { motion, AnimatePresence } from "framer-motion";
+import React from "react";
+import Link from "next/link";
 
 import SocialLinks from "./SocialLinks";
 
@@ -33,10 +32,11 @@ export default function Footer() {
           <div className="flex flex-col space-y-6">
             <h4 className="text-white/40 font-bold tracking-widest uppercase text-xs">Navigation</h4>
             <nav className="flex flex-col space-y-4 text-gray-400 text-sm">
-              <a href="#" className="hover:text-white transition-colors duration-300">Home</a>
-              <a href="#" className="hover:text-white transition-colors duration-300">Web Tools</a>
-              <a href="#" className="hover:text-white transition-colors duration-300">Websites</a>
-              <a href="#" className="hover:text-white transition-colors duration-300">Experiences</a>
+              <Link href="/" className="hover:text-white transition-colors duration-300">Tools</Link>
+              <Link href="/for-you" className="hover:text-white transition-colors duration-300">For You</Link>
+              <Link href="/about" className="hover:text-white transition-colors duration-300">About</Link>
+              <Link href="/privacy" className="hover:text-white transition-colors duration-300">Privacy Policy</Link>
+              <Link href="/terms" className="hover:text-white transition-colors duration-300">Terms &amp; Conditions</Link>
             </nav>
           </div>
 

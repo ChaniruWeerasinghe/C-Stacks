@@ -31,8 +31,12 @@ export default function NeonCard({ project }: NeonCardProps) {
 
   return (
     <div className="relative w-full flex flex-col group cursor-grab active:cursor-grabbing">
-      {/* Domain Extension Tag (Floating above the top-right corner) */}
-      {domainExt && (
+      {/* Domain Extension Tag or Launching Soon Badge */}
+      {(project.comingSoon || project.link === "#") ? (
+        <div className="absolute -top-3 -right-2 z-50 px-3 py-1 rounded-lg backdrop-blur-md border bg-[#141414] border-amber-500/40 text-amber-400 text-[11px] font-mono tracking-wider shadow-2xl pointer-events-none transition-transform duration-300 group-hover:-translate-y-1">
+          LAUNCHING SOON
+        </div>
+      ) : domainExt && (
         <div className={`absolute -top-3 -right-2 z-50 px-3 py-1 rounded-lg backdrop-blur-md border text-[11px] font-mono tracking-widest shadow-2xl pointer-events-none transition-transform duration-300 group-hover:-translate-y-1 ${
           domainExt === '.com'
             ? 'bg-[#1c1305] border-amber-500 text-amber-500 font-bold'
@@ -86,10 +90,10 @@ export default function NeonCard({ project }: NeonCardProps) {
         )}
 
         {/* Hover overlay link indicator */}
-        {project.link === "#" ? (
-          <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity duration-300 cursor-not-allowed">
-            <div className="px-6 py-2 rounded-full bg-white/5 backdrop-blur-md border border-white/10 text-white/40 text-sm font-medium flex items-center gap-2 transform translate-y-4 group-hover:translate-y-0 transition-all duration-300">
-              Coming Soon
+        {project.comingSoon || project.link === "#" ? (
+          <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity duration-300 cursor-not-allowed px-4 text-center">
+            <div className="px-5 py-2.5 rounded-full bg-white/10 backdrop-blur-md border border-white/15 text-white/80 text-xs sm:text-sm font-medium transform translate-y-4 group-hover:translate-y-0 transition-all duration-300">
+              Almost done — optimizing for you. Stay tuned!
             </div>
           </div>
         ) : (
