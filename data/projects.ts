@@ -16,7 +16,7 @@ export const webTools: Project[] = [
     eyebrow: "Video Processing",
     title: "DownTown",
     description: "Natively process and combine videos locally with 100% data privacy.",
-    link: "https://downtown-extreme.web.app/",
+    link: "https://downtown.cstacks.app/",
     themeColor: "#f43f5e", // Rose
     image: "/previews/downtown.png",
   },
@@ -25,7 +25,7 @@ export const webTools: Project[] = [
     eyebrow: "Connectivity",
     title: "NetFlash",
     description: "A background connection engine that silently keeps you online on institutional networks.",
-    link: "https://netflash-pro.web.app/",
+    link: "https://netflash.cstacks.app/",
     themeColor: "#06b6d4", // Cyan
     image: "/previews/netflash.png",
   },
@@ -34,7 +34,7 @@ export const webTools: Project[] = [
     eyebrow: "File Management",
     title: "OrderBy",
     description: "Organize, group, and bulk rename your images instantly.",
-    link: "https://orderby-uploads.web.app/",
+    link: "https://orderby.cstacks.app/",
     themeColor: "#8b5cf6", // Violet
     image: "/previews/orderby.png",
   },
@@ -43,7 +43,7 @@ export const webTools: Project[] = [
     eyebrow: "PDF Suite",
     title: "MonoEdits",
     description: "Edit, sign, and transform PDFs entirely in your browser.",
-    link: "https://monoedits-pro.web.app/",
+    link: "https://monoedits.cstacks.app/",
     themeColor: "#ec4899", // Pink
     image: "/previews/monoedits.png",
   },
@@ -52,7 +52,7 @@ export const webTools: Project[] = [
     eyebrow: "Documentation",
     title: "ReadMe Notes",
     description: "Securely share structured notes and code snippets with your team.",
-    link: "https://readme-share-notes.web.app/",
+    link: "https://readme.cstacks.app/",
     themeColor: "#3b82f6", // Blue
     image: "/previews/readme-notes.png",
   },
@@ -106,7 +106,7 @@ export const webTools: Project[] = [
     eyebrow: "Video Utility",
     title: "Clipper YT",
     description: "Trim and share precise YouTube moments with friends instantly using exact start and end times.",
-    link: "https://clipper-yt-app.web.app/",
+    link: "https://clipper.cstacks.app/",
     themeColor: "#ef4444", // Red
   }
 ];
