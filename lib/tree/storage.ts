@@ -66,6 +66,33 @@ export function getLocalOwnerToken(treeId: string): string | null {
   }
 }
 
+export function getSavedOwnedTreeIds(): string[] {
+  try {
+    if (typeof window === "undefined") return [];
+    const raw = window.localStorage.getItem(OWNER_TOKENS_KEY);
+    if (!raw) return [];
+    const map: Record<string, string> = JSON.parse(raw);
+    return Object.keys(map).filter(Boolean).reverse();
+  } catch {
+    return [];
+  }
+}
+
+export function removeLocalOwnerToken(treeId: string): void {
+  try {
+    if (typeof window === "undefined") return;
+    const raw = window.localStorage.getItem(OWNER_TOKENS_KEY);
+    if (!raw) return;
+    const map: Record<string, string> = JSON.parse(raw);
+    if (treeId in map) {
+      delete map[treeId];
+      window.localStorage.setItem(OWNER_TOKENS_KEY, JSON.stringify(map));
+    }
+  } catch {
+    // Ignore storage issues
+  }
+}
+
 export async function verifyAndSaveOwnerToken(
   treeId: string,
   candidateToken: string

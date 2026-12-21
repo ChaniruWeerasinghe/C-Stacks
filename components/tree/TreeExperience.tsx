@@ -40,8 +40,10 @@ import {
   createSampleDemoTree,
   createTree,
   getLocalOwnerToken,
+  getSavedOwnedTreeIds,
   getTreeById,
   isCloudStorageEnabled,
+  removeLocalOwnerToken,
   verifyAndSaveOwnerToken,
 } from "@/lib/tree/storage";
 import {
@@ -71,6 +73,11 @@ export function TreeExperience() {
   const [treeNotFound, setTreeNotFound] = useState(false);
   const [isOwner, setIsOwner] = useState(false);
   const [ownerTokenValue, setOwnerTokenValue] = useState<string | null>(null);
+  const [savedOwnedTreeIds, setSavedOwnedTreeIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    setSavedOwnedTreeIds(getSavedOwnedTreeIds());
+  }, [treeIdParam]);
 
   // Create-tree form state
   const [newOwnerName, setNewOwnerName] = useState("");
@@ -175,6 +182,8 @@ export function TreeExperience() {
         if (cancelled) return;
 
         if (!record) {
+          removeLocalOwnerToken(treeIdParam);
+          setSavedOwnedTreeIds(getSavedOwnedTreeIds());
           setTree(null);
           setTreeNotFound(true);
         } else {
@@ -266,6 +275,7 @@ export function TreeExperience() {
       setTree(created);
       setIsOwner(true);
       setOwnerTokenValue(ownerToken);
+      setSavedOwnedTreeIds(getSavedOwnedTreeIds());
       router.push(`/tree?t=${created.id}`);
       showToast("Tree planted! Share your link.");
     } catch (err) {
@@ -1032,14 +1042,51 @@ export function TreeExperience() {
                   </button>
                 </form>
 
-                <div className="mt-2.5 md:mt-4 flex items-center justify-between text-xs">
-                  <button
-                    type="button"
-                    onClick={handleOpenDemo}
-                    className="font-medium underline underline-offset-4 opacity-85 hover:opacity-100 cursor-pointer"
-                  >
-                    Try sample tree
-                  </button>
+                <div className="mt-2.5 md:mt-4 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="flex flex-wrap items-center gap-3.5">
+                    {savedOwnedTreeIds.length > 0 && (
+                      <a
+                        href={`/tree?t=${encodeURIComponent(savedOwnedTreeIds[0])}`}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          const targetId = savedOwnedTreeIds[0];
+                          try {
+                            router.push(`/tree?t=${encodeURIComponent(targetId)}`);
+                            window.setTimeout(() => {
+                              if (
+                                typeof window !== "undefined" &&
+                                !window.location.search.includes(targetId)
+                              ) {
+                                window.location.assign(
+                                  `/tree?t=${encodeURIComponent(targetId)}`
+                                );
+                              }
+                            }, 180);
+                          } catch {
+                            if (typeof window !== "undefined") {
+                              window.location.assign(
+                                `/tree?t=${encodeURIComponent(targetId)}`
+                              );
+                            }
+                          }
+                        }}
+                        className={`font-semibold underline underline-offset-4 cursor-pointer ${
+                          isDarkMode
+                            ? "text-[#D4AE6A] hover:text-[#E2C284]"
+                            : "text-[#244727] hover:text-[#1C381F]"
+                        }`}
+                      >
+                        Open your tree
+                      </a>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleOpenDemo}
+                      className="font-medium underline underline-offset-4 opacity-85 hover:opacity-100 cursor-pointer"
+                    >
+                      Try sample tree
+                    </button>
+                  </div>
                   {!isCloudStorageEnabled() && (
                     <span className={`text-[11px] ${mutedText}`}>
                       Local preview mode
