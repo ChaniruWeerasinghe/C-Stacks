@@ -1139,7 +1139,7 @@ export const ChristmasTreeScene = forwardRef<
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2.5));
     renderer.setSize(width, height);
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.08;
 
@@ -1563,12 +1563,15 @@ export const ChristmasTreeScene = forwardRef<
     // Animation loop with wind gust field, spring-damped tree sway, falling snow clumps, and floor snow physics
     let rafId = 0;
     let nextClumpDropTimer = 2.8;
-    const clock = new THREE.Clock();
+    const startTimeMs = performance.now();
+    let prevTimeMs = startTimeMs;
 
     const animate = () => {
       rafId = window.requestAnimationFrame(animate);
-      const dt = Math.min(clock.getDelta(), 0.05);
-      const elapsed = clock.getElapsedTime();
+      const nowFrameMs = performance.now();
+      const dt = Math.min((nowFrameMs - prevTimeMs) / 1000, 0.05);
+      prevTimeMs = nowFrameMs;
+      const elapsed = (nowFrameMs - startTimeMs) / 1000;
 
       // Organic shifting winter wind gust field
       const gustEnvelope = Math.pow(
