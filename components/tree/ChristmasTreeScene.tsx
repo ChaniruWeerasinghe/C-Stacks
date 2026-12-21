@@ -162,6 +162,15 @@ function createLiveGreetingCardMesh(
   return card;
 }
 
+const SHARED_GIFT_INTERIOR_MAT = new THREE.MeshStandardMaterial({
+  color: "#221D1A",
+  roughness: 0.95,
+  metalness: 0.02,
+});
+const SHARED_BOW_KNOT_GEO = new THREE.SphereGeometry(0.032, 12, 12);
+const SHARED_BOW_LOOP_GEO = new THREE.TorusGeometry(0.056, 0.015, 10, 20);
+const SHARED_BOW_TAIL_GEO = new THREE.BoxGeometry(0.032, 0.006, 0.11);
+
 function buildGiftBoxMesh(
   design: GiftDesign,
   withAnimatedLid = false,
@@ -177,11 +186,7 @@ function buildGiftBoxMesh(
   const bodyHeight = h - lidHeight * 0.55;
 
   // Inner dark shadow hollow when lid opens
-  const interiorMat = new THREE.MeshStandardMaterial({
-    color: "#221D1A",
-    roughness: 0.95,
-    metalness: 0.02,
-  });
+  const interiorMat = SHARED_GIFT_INTERIOR_MAT;
 
   // Hinged lid pivot at the back top rim so lid opens realistically
   const hingeZ = isCylinder ? -w * 0.5 : -d * 0.5;
@@ -307,14 +312,13 @@ function buildGiftBoxMesh(
   const bowGroup = new THREE.Group();
   bowGroup.position.y = lidHeight * 0.72 + 0.012;
 
-  const knot = new THREE.Mesh(new THREE.SphereGeometry(0.032, 12, 12), ribbonMat);
+  const knot = new THREE.Mesh(SHARED_BOW_KNOT_GEO, ribbonMat);
   knot.scale.set(1, 0.72, 1);
   bowGroup.add(knot);
 
-  const loopGeo = new THREE.TorusGeometry(0.056, 0.015, 10, 20);
   const loopAngles = [0, Math.PI, Math.PI * 0.42, Math.PI * 1.42];
   loopAngles.forEach((angle, idx) => {
-    const loop = new THREE.Mesh(loopGeo, ribbonMat);
+    const loop = new THREE.Mesh(SHARED_BOW_LOOP_GEO, ribbonMat);
     const isSecondary = idx >= 2;
     loop.scale.set(isSecondary ? 0.82 : 1.05, isSecondary ? 0.58 : 0.7, 0.85);
     loop.rotation.y = angle;
@@ -328,9 +332,8 @@ function buildGiftBoxMesh(
     bowGroup.add(loop);
   });
 
-  const tailGeo = new THREE.BoxGeometry(0.032, 0.006, 0.11);
   [-1, 1].forEach((dir) => {
-    const tail = new THREE.Mesh(tailGeo, ribbonMat);
+    const tail = new THREE.Mesh(SHARED_BOW_TAIL_GEO, ribbonMat);
     tail.position.set(dir * 0.048, 0.004, 0.052);
     tail.rotation.y = dir * 0.45;
     bowGroup.add(tail);
@@ -869,10 +872,10 @@ function getSnowHeightAt(x: number, z: number): number {
   return Math.max(0.012, h * (0.28 + 0.72 * edgeFade));
 }
 
-function buildSculptedSnowFloor(): THREE.BufferGeometry {
+function buildSculptedSnowFloor(isMobile = false): THREE.BufferGeometry {
   const maxR = 2.42;
-  const radialSegs = 64;
-  const thetaSegs = 128;
+  const radialSegs = isMobile ? 42 : 64;
+  const thetaSegs = isMobile ? 84 : 128;
 
   const positions: number[] = [];
   const uvs: number[] = [];
@@ -1428,7 +1431,7 @@ export const ChristmasTreeScene = forwardRef<
     plinthMeshRef.current = plinth;
 
     // ONE seamless, continuous 3D sculpted snow blanket across the entire plinth (zero separate pieces)
-    const snowFloorGeo = buildSculptedSnowFloor();
+    const snowFloorGeo = buildSculptedSnowFloor(isMobile);
     const snowFloorMat = new THREE.MeshStandardMaterial({
       map: getSnowSurfaceTexture(false),
       bumpMap: getSnowBumpTexture(),
@@ -1810,6 +1813,10 @@ export const ChristmasTreeScene = forwardRef<
     });
     resizeObserver.observe(container);
 
+    // Pre-allocated scratch vectors for preview mount animation (avoids per-frame GC allocations)
+    const tmpLocalAnchor = new THREE.Vector3();
+    const tmpCardTargetVec = new THREE.Vector3();
+
     // Animation loop with wind gust field, spring-damped tree sway, falling snow clumps, and floor snow physics
     let rafId = 0;
     let nextClumpDropTimer = 2.8;
@@ -2182,7 +2189,7 @@ export const ChristmasTreeScene = forwardRef<
           : THREE.MathUtils.clamp((hHalf * 1.18) / 0.78, 0.78, 0.98);
         previewObj.scale.setScalar(targetPreviewScale);
 
-        const localAnchor = new THREE.Vector3(
+        tmpLocalAnchor.set(
           isDesktop ? hHalf * 0.36 : 0,
           (isDesktop
             ? -vHalf * 0.24
@@ -2192,8 +2199,8 @@ export const ChristmasTreeScene = forwardRef<
             Math.sin(elapsed * 2.1) * (isDesktop ? 0.032 : 0.018),
           -distFromCam
         );
-        localAnchor.applyMatrix4(camera.matrixWorld);
-        mount.position.copy(localAnchor);
+        tmpLocalAnchor.applyMatrix4(camera.matrixWorld);
+        mount.position.copy(tmpLocalAnchor);
         mount.quaternion.copy(camera.quaternion);
 
         previewObj.position.set(0, isDesktop ? 0 : -0.26, 0);
@@ -2209,7 +2216,8 @@ export const ChristmasTreeScene = forwardRef<
           if (cardMesh) {
             cardMesh.visible = true;
             const hoverY = cardTargetHoverY + Math.sin(elapsed * 2.4) * 0.02;
-            cardMesh.position.lerp(new THREE.Vector3(0, hoverY, isDesktop ? 0.2 : 0.16), 0.16);
+            tmpCardTargetVec.set(0, hoverY, isDesktop ? 0.2 : 0.16);
+            cardMesh.position.lerp(tmpCardTargetVec, 0.16);
             cardMesh.rotation.x += (-0.18 - cardMesh.rotation.x) * 0.14;
             cardMesh.rotation.y += ((isDesktop ? 0.2 : 0) - cardMesh.rotation.y) * 0.14;
             cardMesh.scale.x += (cardBaseScale - cardMesh.scale.x) * 0.16;
@@ -2423,14 +2431,63 @@ export const ChristmasTreeScene = forwardRef<
       gifts.length > maxVisible ? gifts.slice(-maxVisible) : gifts;
     const placements = computeIntelligentGiftPlacements(visibleGifts);
 
+    const groundRaycaster = new THREE.Raycaster();
+    const downDir = new THREE.Vector3(0, -1, 0);
+    const rayOrigin = new THREE.Vector3();
+    const snowMesh = snowFloorMeshRef.current;
+    if (snowMesh) {
+      snowMesh.updateMatrixWorld(true);
+    }
+
     visibleGifts.forEach((gift, index) => {
       const boxGroup = buildGiftBoxMesh(gift.design);
       const slot = placements[index];
-      const giftBaseY = slot.baseY;
-      const endPos = new THREE.Vector3(slot.x, giftBaseY, slot.z);
+      let giftBaseY = slot.baseY;
+
+      // Verify against the actual rendered snow mesh triangles + box world bounds so no box ever sinks
+      if (snowMesh) {
+        const { w, d } = getBoxDimensions(gift.design.shape);
+        const hw = w * 0.54;
+        const hd = d * 0.54;
+        const cos = Math.cos(slot.rotY);
+        const sin = Math.sin(slot.rotY);
+        const checkPts: [number, number][] = [
+          [0, 0],
+          [-hw, -hd],
+          [hw, -hd],
+          [-hw, hd],
+          [hw, hd],
+        ];
+        let measuredMaxY = -Infinity;
+        for (const [lx, lz] of checkPts) {
+          rayOrigin.set(
+            slot.x + lx * cos + lz * sin,
+            2.0,
+            slot.z - lx * sin + lz * cos
+          );
+          groundRaycaster.set(rayOrigin, downDir);
+          const hits = groundRaycaster.intersectObject(snowMesh, false);
+          if (hits.length > 0 && hits[0].point.y > measuredMaxY) {
+            measuredMaxY = hits[0].point.y;
+          }
+        }
+        if (measuredMaxY > -Infinity) {
+          giftBaseY = Math.max(giftBaseY, measuredMaxY + 0.014);
+        }
+      }
+
       const endQuat = new THREE.Quaternion().setFromEuler(
         new THREE.Euler(0, slot.rotY, 0)
       );
+      boxGroup.position.set(slot.x, giftBaseY, slot.z);
+      boxGroup.quaternion.copy(endQuat);
+      boxGroup.updateMatrixWorld(true);
+      const worldBounds = new THREE.Box3().setFromObject(boxGroup);
+      if (Number.isFinite(worldBounds.min.y) && worldBounds.min.y < giftBaseY - 0.002) {
+        giftBaseY += giftBaseY - worldBounds.min.y;
+      }
+
+      const endPos = new THREE.Vector3(slot.x, giftBaseY, slot.z);
       boxGroup.userData.giftId = gift.id;
 
       const isNewest =

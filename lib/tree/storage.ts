@@ -175,27 +175,25 @@ export async function createTree(input: {
     gifts: [],
   };
 
-  if (isCloudStorageEnabled()) {
-    await supabaseFetch("christmas_trees", {
-      method: "POST",
-      headers: { Prefer: "return=minimal" },
-      body: JSON.stringify({
-        id: newTree.id,
-        owner_name: newTree.ownerName,
-        style: newTree.style,
-        customization: newTree.customization ?? DEFAULT_TREE_CUSTOMIZATION,
-        created_at: newTree.createdAt,
-        unlock_date: newTree.unlockDate,
-        owner_token: ownerToken,
-      }),
-    });
-    saveLocalOwnerToken(id, ownerToken);
-    return { tree: newTree, ownerToken };
+  if (!isCloudStorageEnabled()) {
+    throw new Error(
+      "Cloud storage is unavailable right now. Please check your connection and try again."
+    );
   }
 
-  const all = readLocalTrees();
-  all[id] = newTree;
-  writeLocalTrees(all);
+  await supabaseFetch("christmas_trees", {
+    method: "POST",
+    headers: { Prefer: "return=minimal" },
+    body: JSON.stringify({
+      id: newTree.id,
+      owner_name: newTree.ownerName,
+      style: newTree.style,
+      customization: newTree.customization ?? DEFAULT_TREE_CUSTOMIZATION,
+      created_at: newTree.createdAt,
+      unlock_date: newTree.unlockDate,
+      owner_token: ownerToken,
+    }),
+  });
   saveLocalOwnerToken(id, ownerToken);
   return { tree: newTree, ownerToken };
 }
@@ -224,40 +222,47 @@ export async function getTreeById(
   const cleanId = treeId.trim().toLowerCase();
   if (!cleanId) return null;
 
-  if (isCloudStorageEnabled()) {
-    const trees = await supabaseFetch<CloudTreeRow[]>(
-      `christmas_trees?id=eq.${encodeURIComponent(cleanId)}&select=id,owner_name,style,customization,created_at,unlock_date&limit=1`
-    );
-    if (!trees || trees.length === 0) return null;
-
-    const row = trees[0];
-    const giftRows = await supabaseFetch<CloudGiftRow[]>(
-      `christmas_gifts?tree_id=eq.${encodeURIComponent(cleanId)}&select=id,tree_id,sender_name,message,design,created_at&order=created_at.asc`
-    );
-
-    return {
-      id: row.id,
-      ownerName: row.owner_name,
-      style: row.style,
-      customization:
-        row.customization && Object.keys(row.customization).length > 0
-          ? { ...DEFAULT_TREE_CUSTOMIZATION, ...row.customization }
-          : DEFAULT_TREE_CUSTOMIZATION,
-      createdAt: row.created_at,
-      unlockDate: row.unlock_date,
-      gifts: (giftRows ?? []).map((g) => ({
-        id: g.id,
-        treeId: g.tree_id,
-        senderName: g.sender_name,
-        message: g.message,
-        design: g.design,
-        createdAt: g.created_at,
-      })),
-    };
+  // Sample demo tree always lives locally so test gifts stay persisted across reloads
+  if (cleanId === "demo26") {
+    const all = readLocalTrees();
+    return all[cleanId] ?? createSampleDemoTree();
   }
 
-  const all = readLocalTrees();
-  return all[cleanId] ?? null;
+  if (!isCloudStorageEnabled()) {
+    throw new Error(
+      "Cloud storage is unavailable right now. Please check your connection and try again."
+    );
+  }
+
+  const trees = await supabaseFetch<CloudTreeRow[]>(
+    `christmas_trees?id=eq.${encodeURIComponent(cleanId)}&select=id,owner_name,style,customization,created_at,unlock_date&limit=1`
+  );
+  if (!trees || trees.length === 0) return null;
+
+  const row = trees[0];
+  const giftRows = await supabaseFetch<CloudGiftRow[]>(
+    `christmas_gifts?tree_id=eq.${encodeURIComponent(cleanId)}&select=id,tree_id,sender_name,message,design,created_at&order=created_at.asc`
+  );
+
+  return {
+    id: row.id,
+    ownerName: row.owner_name,
+    style: row.style,
+    customization:
+      row.customization && Object.keys(row.customization).length > 0
+        ? { ...DEFAULT_TREE_CUSTOMIZATION, ...row.customization }
+        : DEFAULT_TREE_CUSTOMIZATION,
+    createdAt: row.created_at,
+    unlockDate: row.unlock_date,
+    gifts: (giftRows ?? []).map((g) => ({
+      id: g.id,
+      treeId: g.tree_id,
+      senderName: g.sender_name,
+      message: g.message,
+      design: g.design,
+      createdAt: g.created_at,
+    })),
+  };
 }
 
 export async function addGiftToTree(input: {
@@ -296,8 +301,13 @@ export async function addGiftToTree(input: {
     createdAt: new Date().toISOString(),
   };
 
-  // Sample demo tree always operates locally so visitors can test it without hitting Supabase FK errors
-  if (isCloudStorageEnabled() && cleanTreeId !== "demo26") {
+  // Sample demo tree always operates locally so visitors can test it without filling up Supabase
+  if (cleanTreeId !== "demo26") {
+    if (!isCloudStorageEnabled()) {
+      throw new Error(
+        "Cloud storage is unavailable right now. Please check your connection and try again."
+      );
+    }
     await supabaseFetch("christmas_gifts", {
       method: "POST",
       headers: { Prefer: "return=minimal" },
@@ -321,7 +331,7 @@ export async function addGiftToTree(input: {
   }
 
   const all = readLocalTrees();
-  const target = all[gift.treeId] ?? (cleanTreeId === "demo26" ? createSampleDemoTree() : null);
+  const target = all[gift.treeId] ?? createSampleDemoTree();
   if (!target) {
     throw new Error("This tree could not be found.");
   }
