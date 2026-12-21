@@ -1,0 +1,342 @@
+import {
+  ChristmasTreeRecord,
+  DEFAULT_TREE_CUSTOMIZATION,
+  GiftDesign,
+  TreeCustomization,
+  TreeGift,
+  TreeStyleId,
+  getChristmasUnlockDate,
+} from "./types";
+
+const LOCAL_STORAGE_KEY = "cstacks_christmas_trees_v1";
+const OWNER_TOKENS_KEY = "cstacks_tree_owner_tokens_v1";
+
+const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, "") ?? "";
+const SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
+
+export function isCloudStorageEnabled(): boolean {
+  return Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
+}
+
+function generateShortId(length = 6): string {
+  const alphabet = "23456789abcdefghjkmnpqrstuvwxyz";
+  let result = "";
+  if (typeof crypto !== "undefined" && crypto.getRandomValues) {
+    const bytes = new Uint8Array(length);
+    crypto.getRandomValues(bytes);
+    for (let i = 0; i < length; i++) {
+      result += alphabet[bytes[i] % alphabet.length];
+    }
+    return result;
+  }
+  for (let i = 0; i < length; i++) {
+    result += alphabet[Math.floor(Math.random() * alphabet.length)];
+  }
+  return result;
+}
+
+function generateOwnerToken(): string {
+  return generateShortId(16);
+}
+
+export function saveLocalOwnerToken(treeId: string, token: string): void {
+  try {
+    if (typeof window === "undefined") return;
+    const raw = window.localStorage.getItem(OWNER_TOKENS_KEY);
+    const map: Record<string, string> = raw ? JSON.parse(raw) : {};
+    map[treeId] = token;
+    window.localStorage.setItem(OWNER_TOKENS_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore storage quota or private mode issues
+  }
+}
+
+export function getLocalOwnerToken(treeId: string): string | null {
+  try {
+    if (typeof window === "undefined") return null;
+    const raw = window.localStorage.getItem(OWNER_TOKENS_KEY);
+    if (!raw) return null;
+    const map: Record<string, string> = JSON.parse(raw);
+    return map[treeId] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function readLocalTrees(): Record<string, ChristmasTreeRecord> {
+  try {
+    if (typeof window === "undefined") return {};
+    const raw = window.localStorage.getItem(LOCAL_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeLocalTrees(trees: Record<string, ChristmasTreeRecord>): void {
+  try {
+    if (typeof window === "undefined") return;
+    window.localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(trees));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+async function supabaseFetch<T>(
+  path: string,
+  options: RequestInit = {}
+): Promise<T> {
+  const isLegacyJwt = SUPABASE_ANON_KEY.startsWith("eyJ");
+  const authHeaders: Record<string, string> = isLegacyJwt
+    ? {
+        apikey: SUPABASE_ANON_KEY,
+        Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+      }
+    : {
+        apikey: SUPABASE_ANON_KEY,
+      };
+
+  const response = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
+    ...options,
+    headers: {
+      ...authHeaders,
+      "Content-Type": "application/json",
+      ...(options.headers ?? {}),
+    },
+  });
+
+  if (!response.ok) {
+    const errorText = await response.text().catch(() => "");
+    throw new Error(
+      `Cloud storage request failed (${response.status}): ${errorText || response.statusText}`
+    );
+  }
+
+  if (response.status === 204) {
+    return undefined as T;
+  }
+  return (await response.json()) as T;
+}
+
+export async function createTree(input: {
+  ownerName: string;
+  style: TreeStyleId;
+  customization?: TreeCustomization;
+}): Promise<{ tree: ChristmasTreeRecord; ownerToken: string }> {
+  const id = generateShortId(6);
+  const ownerToken = generateOwnerToken();
+  const createdAt = new Date().toISOString();
+  const unlockDate = getChristmasUnlockDate().toISOString();
+  const customization = input.customization ?? DEFAULT_TREE_CUSTOMIZATION;
+
+  const newTree: ChristmasTreeRecord = {
+    id,
+    ownerName: input.ownerName.trim(),
+    style: input.style,
+    customization,
+    createdAt,
+    unlockDate,
+    gifts: [],
+  };
+
+  if (isCloudStorageEnabled()) {
+    await supabaseFetch("christmas_trees", {
+      method: "POST",
+      headers: { Prefer: "return=minimal" },
+      body: JSON.stringify({
+        id: newTree.id,
+        owner_name: newTree.ownerName,
+        style: newTree.style,
+        customization: newTree.customization ?? DEFAULT_TREE_CUSTOMIZATION,
+        created_at: newTree.createdAt,
+        unlock_date: newTree.unlockDate,
+        owner_token: ownerToken,
+      }),
+    });
+    saveLocalOwnerToken(id, ownerToken);
+    return { tree: newTree, ownerToken };
+  }
+
+  const all = readLocalTrees();
+  all[id] = newTree;
+  writeLocalTrees(all);
+  saveLocalOwnerToken(id, ownerToken);
+  return { tree: newTree, ownerToken };
+}
+
+interface CloudTreeRow {
+  id: string;
+  owner_name: string;
+  style: TreeStyleId;
+  customization?: TreeCustomization | null;
+  created_at: string;
+  unlock_date: string;
+}
+
+interface CloudGiftRow {
+  id: string;
+  tree_id: string;
+  sender_name: string;
+  message: string;
+  design: GiftDesign;
+  created_at: string;
+}
+
+export async function getTreeById(
+  treeId: string
+): Promise<ChristmasTreeRecord | null> {
+  const cleanId = treeId.trim().toLowerCase();
+  if (!cleanId) return null;
+
+  if (isCloudStorageEnabled()) {
+    const trees = await supabaseFetch<CloudTreeRow[]>(
+      `christmas_trees?id=eq.${encodeURIComponent(cleanId)}&select=id,owner_name,style,customization,created_at,unlock_date&limit=1`
+    );
+    if (!trees || trees.length === 0) return null;
+
+    const row = trees[0];
+    const giftRows = await supabaseFetch<CloudGiftRow[]>(
+      `christmas_gifts?tree_id=eq.${encodeURIComponent(cleanId)}&select=id,tree_id,sender_name,message,design,created_at&order=created_at.asc`
+    );
+
+    return {
+      id: row.id,
+      ownerName: row.owner_name,
+      style: row.style,
+      customization:
+        row.customization && Object.keys(row.customization).length > 0
+          ? { ...DEFAULT_TREE_CUSTOMIZATION, ...row.customization }
+          : DEFAULT_TREE_CUSTOMIZATION,
+      createdAt: row.created_at,
+      unlockDate: row.unlock_date,
+      gifts: (giftRows ?? []).map((g) => ({
+        id: g.id,
+        treeId: g.tree_id,
+        senderName: g.sender_name,
+        message: g.message,
+        design: g.design,
+        createdAt: g.created_at,
+      })),
+    };
+  }
+
+  const all = readLocalTrees();
+  return all[cleanId] ?? null;
+}
+
+export async function addGiftToTree(input: {
+  treeId: string;
+  senderName: string;
+  message: string;
+  design: GiftDesign;
+}): Promise<TreeGift> {
+  const gift: TreeGift = {
+    id: generateShortId(10),
+    treeId: input.treeId.trim().toLowerCase(),
+    senderName: input.senderName.trim(),
+    message: input.message.trim(),
+    design: input.design,
+    createdAt: new Date().toISOString(),
+  };
+
+  if (isCloudStorageEnabled()) {
+    await supabaseFetch("christmas_gifts", {
+      method: "POST",
+      headers: { Prefer: "return=minimal" },
+      body: JSON.stringify({
+        id: gift.id,
+        tree_id: gift.treeId,
+        sender_name: gift.senderName,
+        message: gift.message,
+        design: gift.design,
+        created_at: gift.createdAt,
+      }),
+    });
+    return gift;
+  }
+
+  const all = readLocalTrees();
+  const target = all[gift.treeId];
+  if (!target) {
+    throw new Error("This tree could not be found.");
+  }
+  target.gifts = [...target.gifts, gift];
+  all[gift.treeId] = target;
+  writeLocalTrees(all);
+  return gift;
+}
+
+export function createSampleDemoTree(): ChristmasTreeRecord {
+  const id = "demo26";
+  const unlockDate = getChristmasUnlockDate().toISOString();
+  const demo: ChristmasTreeRecord = {
+    id,
+    ownerName: "Chaniru",
+    style: "nordic-pine",
+    createdAt: new Date().toISOString(),
+    unlockDate,
+    gifts: [
+      {
+        id: "g1",
+        treeId: id,
+        senderName: "Tharun",
+        message: "Merry Christmas machan! Wishing you an awesome year ahead with C-Stacks.",
+        design: {
+          shape: "cube",
+          material: "kraft",
+          color: "#D2B086",
+          ribbon: "#5E714B",
+        },
+        createdAt: new Date(Date.now() - 3600_000 * 5).toISOString(),
+      },
+      {
+        id: "g2",
+        treeId: id,
+        senderName: "Amaya",
+        message: "Hope your holidays are filled with good coffee, peace, and big wins!",
+        design: {
+          shape: "tall",
+          material: "glossy",
+          color: "#B91C2E",
+          ribbon: "#C8A055",
+        },
+        createdAt: new Date(Date.now() - 3600_000 * 4).toISOString(),
+      },
+      {
+        id: "g3",
+        treeId: id,
+        senderName: "Kavindu",
+        message: "Saved a little surprise note for the 25th. Keep shipping cool stuff!",
+        design: {
+          shape: "hatbox",
+          material: "tartan",
+          color: "#9E2A2B",
+          ribbon: "#C8A055",
+        },
+        createdAt: new Date(Date.now() - 3600_000 * 3).toISOString(),
+      },
+      {
+        id: "g4",
+        treeId: id,
+        senderName: "Nethmi",
+        message: "Warmest wishes this Christmas! May 2027 bring everything you planned for.",
+        design: {
+          shape: "flat",
+          material: "snowflakes",
+          color: "#264427",
+          ribbon: "#F3ECE0",
+        },
+        createdAt: new Date(Date.now() - 3600_000 * 2).toISOString(),
+      },
+    ],
+  };
+
+  const all = readLocalTrees();
+  if (!all[id]) {
+    all[id] = demo;
+    writeLocalTrees(all);
+  }
+  return all[id];
+}
