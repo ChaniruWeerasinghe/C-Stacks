@@ -621,13 +621,12 @@ function buildSculptedPineTree(
   wireMesh.castShadow = true;
   swayLower.add(wireMesh);
 
-  // Sample exact world-space perch spots directly ON the iron wire (front & sides)
+  // Sample 360° wire perch spots strictly at mid-spans between fairy bulbs (in swayLower local space)
   const wirePerchPoints: THREE.Vector3[] = [];
-  for (let t = 0.14; t <= 0.82; t += 0.045) {
+  for (let i = 9; i <= 53; i++) {
+    const t = (i + 0.5) / 62;
     const pt = garlandCurve.getPoint(t);
-    if (pt.z > -0.2) {
-      wirePerchPoints.push(new THREE.Vector3(pt.x, pt.y + 0.25 + 0.012, pt.z));
-    }
+    wirePerchPoints.push(new THREE.Vector3(pt.x, pt.y + 0.012, pt.z));
   }
 
   // Glowing micro-bulbs + soft additive light halos + real light-casting PointLights along the wire
@@ -962,9 +961,9 @@ function isOverlappingFallenLog(x: number, z: number, boxRadius: number): boolea
   const lx = dx * LOG_COS - dz * LOG_SIN;
   const lz = dx * LOG_SIN + dz * LOG_COS;
   return (
-    lx >= -0.86 - boxRadius &&
+    lx >= -0.88 - boxRadius &&
     lx <= 0.98 + boxRadius &&
-    lz >= -0.46 - boxRadius &&
+    lz >= -0.58 - boxRadius &&
     lz <= 0.34 + boxRadius
   );
 }
@@ -1739,15 +1738,26 @@ export const ChristmasTreeScene = forwardRef<
       const hitId = getGiftIdFromPointer(e.clientX, e.clientY);
       hoveredGiftIdRef.current = hitId;
       if (hitId) {
+        birdFlock.setPointerHover(pointer.x, pointer.y, null);
         renderer.domElement.style.cursor = "pointer";
         return;
       }
       const hitBird = getBirdIdFromPointer(e.clientX, e.clientY);
-      if (hitBird !== null || hitPerchBranchFromPointer(e.clientX, e.clientY)) {
+      birdFlock.setPointerHover(pointer.x, pointer.y, hitBird);
+      if (
+        hitBird !== null ||
+        hitPerchBranchFromPointer(e.clientX, e.clientY) ||
+        hitFloorBranchFromPointer(e.clientX, e.clientY)
+      ) {
         renderer.domElement.style.cursor = "pointer";
         return;
       }
       renderer.domElement.style.cursor = "grab";
+    };
+
+    const handlePointerLeave = () => {
+      hoveredGiftIdRef.current = null;
+      birdFlock.setPointerHover(null, null, null);
     };
 
     const handlePointerDown = (e: PointerEvent) => {
@@ -1781,9 +1791,9 @@ export const ChristmasTreeScene = forwardRef<
         spawnFloorPuffAt(pt.x, pt.y, pt.z);
         return;
       }
-      // 3. Tap/click the heavy fallen floor log -> puffs snow off the log!
+      // 3. Tap/click the heavy fallen floor log -> puffs snow off the log & hops/invites a bird!
       if (hitFloorBranchFromPointer(e.clientX, e.clientY)) {
-        const pt = birdFlock.floorBranchRig.perchPoints[0];
+        const pt = birdFlock.tapFloorBranch(camera);
         spawnFloorPuffAt(pt.x, pt.y + 0.04, pt.z);
         return;
       }
@@ -1793,10 +1803,23 @@ export const ChristmasTreeScene = forwardRef<
         treePhysicsRef.current.velX += (Math.random() - 0.5) * 0.16;
         snowBurstTriggerRef.current?.();
         birdFlock.startleTreeBirds(camera);
+        return;
       }
+      // 5. Tapping open snow or sky calls a bird to hop down to that snow patch or peek up close in mid-air!
+      updatePointer(e.clientX, e.clientY);
+      const snowHits = snowFloorMeshRef.current
+        ? raycaster.intersectObject(snowFloorMeshRef.current, false)
+        : [];
+      birdFlock.tapEnvironment(
+        pointer.x,
+        pointer.y,
+        snowHits.length > 0 ? snowHits[0].point : null,
+        camera
+      );
     };
 
     renderer.domElement.addEventListener("pointermove", handlePointerMove);
+    renderer.domElement.addEventListener("pointerleave", handlePointerLeave);
     renderer.domElement.addEventListener("pointerdown", handlePointerDown);
     renderer.domElement.addEventListener("pointerup", handlePointerUp);
 
@@ -2288,6 +2311,7 @@ export const ChristmasTreeScene = forwardRef<
       controls.removeEventListener("start", handleControlStart);
       controls.removeEventListener("end", handleControlEnd);
       renderer.domElement.removeEventListener("pointermove", handlePointerMove);
+      renderer.domElement.removeEventListener("pointerleave", handlePointerLeave);
       renderer.domElement.removeEventListener("pointerdown", handlePointerDown);
       renderer.domElement.removeEventListener("pointerup", handlePointerUp);
       controls.dispose();
@@ -2409,7 +2433,7 @@ export const ChristmasTreeScene = forwardRef<
     baublePivotsRef.current = baublePivots;
     snowClumpsRef.current = snowClumps;
     starMeshRef.current = starMesh;
-    birdFlockRef.current?.setWirePerchPoints(wirePerchPoints);
+    birdFlockRef.current?.setWirePerchPoints(wirePerchPoints, swayLower);
     mount.add(treeGroup);
   }, [treeStyle, treeCustomization]);
 
@@ -2476,11 +2500,13 @@ export const ChristmasTreeScene = forwardRef<
         }
       }
 
+      // Use YXZ rotation order so Y-angles beyond ±90° never decompose into X=π, Z=π (which flips boxes upside down when tilting Z)
+      boxGroup.rotation.order = "YXZ";
       const endQuat = new THREE.Quaternion().setFromEuler(
-        new THREE.Euler(0, slot.rotY, 0)
+        new THREE.Euler(0, slot.rotY, 0, "YXZ")
       );
       boxGroup.position.set(slot.x, giftBaseY, slot.z);
-      boxGroup.quaternion.copy(endQuat);
+      boxGroup.rotation.set(0, slot.rotY, 0);
       boxGroup.updateMatrixWorld(true);
       const worldBounds = new THREE.Box3().setFromObject(boxGroup);
       if (Number.isFinite(worldBounds.min.y) && worldBounds.min.y < giftBaseY - 0.002) {
@@ -2552,6 +2578,39 @@ export const ChristmasTreeScene = forwardRef<
         });
       }
     });
+
+    // Update open snow forage spots for birds so they land on real sculpted snow clear of gifts & floor log
+    const openSnowSpots: THREE.Vector3[] = [];
+    for (const r of [1.46, 1.88, 2.02]) {
+      for (let i = 0; i < 16; i++) {
+        const ang = (i / 16) * Math.PI * 2 + 0.25;
+        const sx = Math.cos(ang) * r;
+        const sz = Math.sin(ang) * r;
+        if (sz < -0.55) continue;
+        if (isOverlappingFallenLog(sx, sz, 0.22)) continue;
+        let overlapsGift = false;
+        for (const p of placements) {
+          if (Math.hypot(sx - p.x, sz - p.z) < p.radius + 0.26) {
+            overlapsGift = true;
+            break;
+          }
+        }
+        if (overlapsGift) continue;
+        let sy = getSnowHeightAt(sx, sz) + 0.008;
+        if (snowMesh) {
+          rayOrigin.set(sx, 2.0, sz);
+          groundRaycaster.set(rayOrigin, downDir);
+          const hits = groundRaycaster.intersectObject(snowMesh, false);
+          if (hits.length > 0) {
+            sy = Math.max(sy, hits[0].point.y + 0.006);
+          }
+        }
+        openSnowSpots.push(new THREE.Vector3(sx, sy, sz));
+      }
+    }
+    if (openSnowSpots.length > 0) {
+      birdFlockRef.current?.setSnowForagePoints(openSnowSpots);
+    }
   }, [gifts, newestGiftId, isMobileViewport]);
 
   // 5. Sync live camera-anchored preview gift box while user writes/wraps

@@ -48,6 +48,7 @@ export interface ArticulatedBird {
   root: THREE.Group;
   bodyGroup: THREE.Group;
   headPivot: THREE.Group;
+  beakPivot: THREE.Group;
   leftWingPivot: THREE.Group;
   rightWingPivot: THREE.Group;
   tailPivot: THREE.Group;
@@ -204,7 +205,7 @@ export function buildRealisticSongbird(
   bib.position.set(0, -0.008, 0.028);
   headPivot.add(bib);
 
-  // Sharp tapered songbird beak (upper + lower mandible)
+  // Sharp tapered songbird beak (upper + articulated lower mandible for chirping)
   const upperBeak = new THREE.Mesh(
     new THREE.ConeGeometry(0.012, 0.056, 7),
     matBeak
@@ -213,13 +214,17 @@ export function buildRealisticSongbird(
   upperBeak.position.set(0, 0.016, 0.072);
   headPivot.add(upperBeak);
 
+  const beakPivot = new THREE.Group();
+  beakPivot.position.set(0, 0.011, 0.046);
+  headPivot.add(beakPivot);
+
   const lowerBeak = new THREE.Mesh(
     new THREE.ConeGeometry(0.0085, 0.044, 6),
     matBeak
   );
   lowerBeak.rotation.x = Math.PI / 2 - 0.04;
-  lowerBeak.position.set(0, 0.01, 0.066);
-  headPivot.add(lowerBeak);
+  lowerBeak.position.set(0, -0.001, 0.02);
+  beakPivot.add(lowerBeak);
 
   // 3. Sculpted Multi-Feather Airfoil Wings (Left & Right)
   const buildWing = (side: -1 | 1): THREE.Group => {
@@ -342,6 +347,7 @@ export function buildRealisticSongbird(
     root,
     bodyGroup,
     headPivot,
+    beakPivot,
     leftWingPivot,
     rightWingPivot,
     tailPivot,
@@ -549,13 +555,15 @@ export function buildHeavyFloorBranch(): FloorBranchRig {
 
   group.updateMatrixWorld(true);
 
-  // Raise bird perch points cleanly on top of the bark/snow pillow so feet never clip into the wood
+  // Raise bird perch points cleanly on top of clear wood bark so feet never clip into the wood or snow
   const perchA = new THREE.Vector3(-0.08, 0.242, -0.045).applyMatrix4(group.matrixWorld);
   const perchB = new THREE.Vector3(0.41, 0.435, -0.37).applyMatrix4(group.matrixWorld);
+  const perchC = new THREE.Vector3(-0.54, 0.268, 0.21).applyMatrix4(group.matrixWorld);
+  const perchD = new THREE.Vector3(0.66, 0.198, 0.06).applyMatrix4(group.matrixWorld);
 
   return {
     group,
-    perchPoints: [perchA, perchB],
+    perchPoints: [perchA, perchB, perchC, perchD],
   };
 }
 
@@ -656,14 +664,21 @@ export function buildLowerRightPerchBranch(): WinterBranchRig {
     group.add(bud);
   });
 
-  // Perch points placed on the clearly visible inner-to-mid section of the branch so birds never clip off the right edge!
-  const perch1Local = mainCurve.getPoint(0.64).add(new THREE.Vector3(0, 0.018, 0));
-  const perch2Local = mainCurve.getPoint(0.84).add(new THREE.Vector3(0, 0.012, 0));
+  // 4 distinct, non-overlapping perch spots cleanly inside the visible branch frame
+  const perch1Local = mainCurve.getPoint(0.48).add(new THREE.Vector3(0, 0.022, 0));
+  const perch2Local = mainCurve.getPoint(0.74).add(new THREE.Vector3(0, 0.015, 0));
+  const perch3Local = new THREE.Vector3(-0.42, 0.28, -0.08);
+  const perch4Local = new THREE.Vector3(-0.76, 0.445, -0.12);
 
   return {
     group,
-    localPerchPoints: [perch1Local, perch2Local],
-    worldPerchPoints: [perch1Local.clone(), perch2Local.clone()],
+    localPerchPoints: [perch1Local, perch2Local, perch3Local, perch4Local],
+    worldPerchPoints: [
+      perch1Local.clone(),
+      perch2Local.clone(),
+      perch3Local.clone(),
+      perch4Local.clone(),
+    ],
   };
 }
 
@@ -677,7 +692,14 @@ type BirdState =
   | "perched_snow"
   | "flying_to_tree"
   | "perched_tree"
+  | "flying_to_glean"
+  | "hover_glean"
+  | "flying_to_screen_hover"
+  | "hover_peek"
   | "flying_away";
+
+type PerchZone = "branch" | "floor_branch" | "snow" | "tree" | "glean" | "screen_hover";
+type FlightPathStyle = "direct_arc" | "wide_swoop" | "tree_orbit" | "quick_hop";
 
 export type BirdStyle = "classic" | "swooper";
 
@@ -690,50 +712,74 @@ export interface BirdAgent {
   stateDuration: number;
   flightProgress: number;
   flightDuration: number;
+  flightStyle: FlightPathStyle;
   flightStart: THREE.Vector3;
-  flightControl: THREE.Vector3;
+  flightCtrl1: THREE.Vector3;
+  flightCtrl2: THREE.Vector3;
   flightEnd: THREE.Vector3;
   perchSlotIndex: number;
   baseYaw: number;
+  // Sweeping screen-hover peek path in normalized device space ([-1..1])
+  hoverNdcX: number;
+  hoverNdcY: number;
+  hoverEndNdcX: number;
+  hoverEndNdcY: number;
+  // Anti-repeat history & multi-spot tour counters
+  recentTreeSlots: number[];
+  recentBranchSlots: number[];
+  recentFloorSlots: number[];
+  recentSnowSlots: number[];
+  treeHopsLeft: number;
+  branchHopsLeft: number;
   // Snappy avian head-look state
   headTargetYaw: number;
   headTargetPitch: number;
   headTargetRoll: number;
   headLookTimer: number;
-  // Subtle hop / peck / tail flick animation
+  // Subtle hop / peck / tail / chirp / fluff animations
   hopTimer: number;
   hopProgress: number;
   peckTimer: number;
   tailFlick: number;
   wingPhase: number;
+  chirpTimer: number;
+  fluffTimer: number;
+  happyFlutterTimer: number;
+  miniHopsLeft: number;
 }
 
-const SNOW_FORAGE_SLOTS: THREE.Vector3[] = [
-  new THREE.Vector3(0.74, 0.075, 1.32),
-  new THREE.Vector3(-0.36, 0.075, 1.48),
-  new THREE.Vector3(1.28, 0.068, 0.64),
+const DEFAULT_SNOW_FORAGE_SLOTS: THREE.Vector3[] = [
+  new THREE.Vector3(0.76, 0.095, 1.38),
+  new THREE.Vector3(-0.34, 0.092, 1.56),
+  new THREE.Vector3(1.36, 0.088, 0.72),
+  new THREE.Vector3(1.54, 0.084, -0.18),
+  new THREE.Vector3(-1.46, 0.088, -0.38),
+  new THREE.Vector3(0.18, 0.09, 1.66),
 ];
 
 const DEFAULT_WIRE_PERCH_SLOTS: THREE.Vector3[] = [
-  new THREE.Vector3(1.12, 1.15, 0.42),
-  new THREE.Vector3(-0.98, 1.56, 0.48),
-  new THREE.Vector3(0.84, 1.98, 0.46),
-  new THREE.Vector3(-0.72, 2.34, 0.36),
-  new THREE.Vector3(0.56, 2.68, 0.3),
+  new THREE.Vector3(1.12, 0.9, 0.42),
+  new THREE.Vector3(-0.98, 1.31, 0.48),
+  new THREE.Vector3(0.84, 1.73, 0.46),
+  new THREE.Vector3(-0.72, 2.09, 0.36),
+  new THREE.Vector3(0.56, 2.43, 0.3),
 ];
 
-function quadraticBezier(
+function cubicBezier(
   p0: THREE.Vector3,
   p1: THREE.Vector3,
   p2: THREE.Vector3,
+  p3: THREE.Vector3,
   t: number,
   out: THREE.Vector3
 ): THREE.Vector3 {
   const inv = 1 - t;
+  const inv2 = inv * inv;
+  const t2 = t * t;
   out.set(
-    inv * inv * p0.x + 2 * inv * t * p1.x + t * t * p2.x,
-    inv * inv * p0.y + 2 * inv * t * p1.y + t * t * p2.y,
-    inv * inv * p0.z + 2 * inv * t * p1.z + t * t * p2.z
+    inv2 * inv * p0.x + 3 * inv2 * t * p1.x + 3 * inv * t2 * p2.x + t2 * t * p3.x,
+    inv2 * inv * p0.y + 3 * inv2 * t * p1.y + 3 * inv * t2 * p2.y + t2 * t * p3.y,
+    inv2 * inv * p0.z + 3 * inv2 * t * p1.z + 3 * inv * t2 * p2.z + t2 * t * p3.z
   );
   return out;
 }
@@ -745,20 +791,56 @@ export class WinterBirdFlock {
   public readonly agents: BirdAgent[] = [];
 
   private wirePerchSlots: THREE.Vector3[] = DEFAULT_WIRE_PERCH_SLOTS;
+  private treeAnchor: THREE.Object3D | null = null;
+  private snowForageSlots: THREE.Vector3[] = DEFAULT_SNOW_FORAGE_SLOTS;
   private branchVelZ = 0;
   private branchAngleZ = 0;
+  private screenHoverCooldown = 9.0;
+  private cursorNdcX: number | null = null;
+  private cursorNdcY: number | null = null;
+  private hoveredBirdId: number | null = null;
   private tmpPos = new THREE.Vector3();
   private tmpNextPos = new THREE.Vector3();
   private tmpDir = new THREE.Vector3();
   private tmpCamOffset = new THREE.Vector3();
+  private tmpWorldSlot = new THREE.Vector3();
+  private tmpProjected = new THREE.Vector3();
   private tmpQuat = new THREE.Quaternion();
   private tmpSwayQuat = new THREE.Quaternion();
   private readonly zAxis = new THREE.Vector3(0, 0, 1);
 
-  public setWirePerchPoints(points: THREE.Vector3[]): void {
+  public setWirePerchPoints(
+    points: THREE.Vector3[],
+    treeAnchor?: THREE.Object3D
+  ): void {
     if (points.length > 0) {
       this.wirePerchSlots = points.map((p) => p.clone());
     }
+    this.treeAnchor = treeAnchor ?? null;
+  }
+
+  public setSnowForagePoints(points: THREE.Vector3[]): void {
+    if (points.length > 0) {
+      this.snowForageSlots = points.map((p) => p.clone());
+    }
+  }
+
+  public setPointerHover(
+    ndcX: number | null,
+    ndcY: number | null,
+    hoveredBirdId: number | null
+  ): void {
+    this.cursorNdcX = ndcX;
+    this.cursorNdcY = ndcY;
+    if (hoveredBirdId !== null && hoveredBirdId !== this.hoveredBirdId) {
+      const hovered = this.agents.find((a) => a.id === hoveredBirdId);
+      if (hovered && !this.isFlying(hovered.state)) {
+        hovered.happyFlutterTimer = 0.55;
+        hovered.chirpTimer = 0.45;
+        hovered.tailFlick = 0.9;
+      }
+    }
+    this.hoveredBirdId = hoveredBirdId;
   }
 
   constructor() {
@@ -770,7 +852,7 @@ export class WinterBirdFlock {
     this.floorBranchRig.group.userData.isFloorBranch = true;
     this.group.add(this.floorBranchRig.group);
 
-    // Create 3 distinct, anatomically detailed winter songbirds with unique movement styles & routes
+    // Create 3 distinct, anatomically detailed winter songbirds with staggered entrance across 3 zones
     const birdConfigs: {
       palette: BirdPalette;
       scale: number;
@@ -779,15 +861,15 @@ export class WinterBirdFlock {
       initialDelay: number;
       slot: number;
     }[] = [
-      { palette: SLATE_WINTER_TIT, scale: 1.05, hasCrest: false, style: "classic", initialDelay: 0.4, slot: 0 },
-      { palette: WINTER_ROBIN_FINCH, scale: 1.0, hasCrest: false, style: "classic", initialDelay: 2.8, slot: 1 },
-      { palette: GOLDEN_CRESTED_FINCH, scale: 0.96, hasCrest: true, style: "swooper", initialDelay: 1.4, slot: 0 },
+      { palette: SLATE_WINTER_TIT, scale: 1.05, hasCrest: false, style: "classic", initialDelay: 0.15, slot: 0 },
+      { palette: WINTER_ROBIN_FINCH, scale: 1.0, hasCrest: false, style: "classic", initialDelay: 0.65, slot: 1 },
+      { palette: GOLDEN_CRESTED_FINCH, scale: 0.96, hasCrest: true, style: "swooper", initialDelay: 1.15, slot: 2 },
     ];
 
     birdConfigs.forEach((cfg, idx) => {
       const bird = buildRealisticSongbird(cfg.palette, cfg.scale, cfg.hasCrest);
       bird.root.userData.birdId = idx;
-      const spawnPos = this.getFarOffscreenPoint(cfg.style === "swooper" ? idx + 2 : idx);
+      const spawnPos = this.getFarOffscreenPoint(idx);
       bird.root.position.copy(spawnPos);
       setBirdOpacity(bird, 0);
       this.group.add(bird.root);
@@ -801,23 +883,318 @@ export class WinterBirdFlock {
         stateDuration: cfg.initialDelay,
         flightProgress: 0,
         flightDuration: 1.5,
+        flightStyle: "direct_arc",
         flightStart: spawnPos.clone(),
-        flightControl: new THREE.Vector3(0, 2.5, 1.5),
+        flightCtrl1: new THREE.Vector3(0, 2.5, 1.5),
+        flightCtrl2: new THREE.Vector3(0, 2.2, 1.2),
         flightEnd: this.branchRig.worldPerchPoints[cfg.slot].clone(),
         perchSlotIndex: cfg.slot,
         baseYaw: -Math.PI * 0.55,
+        hoverNdcX: 0.25,
+        hoverNdcY: 0.35,
+        hoverEndNdcX: 0.42,
+        hoverEndNdcY: 0.18,
+        recentTreeSlots: [],
+        recentBranchSlots: [],
+        recentFloorSlots: [],
+        recentSnowSlots: [],
+        treeHopsLeft: 0,
+        branchHopsLeft: 0,
         headTargetYaw: 0,
         headTargetPitch: 0,
         headTargetRoll: 0,
-        headLookTimer: 0.4,
-        hopTimer: 2.2,
+        headLookTimer: 0.28 + idx * 0.14,
+        hopTimer: 1.3 + idx * 0.4,
         hopProgress: 1,
-        peckTimer: 1.2,
+        peckTimer: 0.65 + idx * 0.25,
         tailFlick: 0,
         wingPhase: idx * 2.1,
+        chirpTimer: 0,
+        fluffTimer: 0,
+        happyFlutterTimer: 0,
+        miniHopsLeft: 0,
       };
       this.agents.push(agent);
     });
+  }
+
+  private isFlying(state: BirdState): boolean {
+    return (
+      state === "flying_to_branch" ||
+      state === "flying_to_floor_branch" ||
+      state === "flying_to_snow" ||
+      state === "flying_to_tree" ||
+      state === "flying_to_glean" ||
+      state === "flying_to_screen_hover" ||
+      state === "flying_away"
+    );
+  }
+
+  private getStateZone(state: BirdState): PerchZone | null {
+    if (state === "perched_branch" || state === "flying_to_branch") return "branch";
+    if (state === "perched_floor_branch" || state === "flying_to_floor_branch") return "floor_branch";
+    if (state === "perched_snow" || state === "flying_to_snow") return "snow";
+    if (
+      state === "perched_tree" ||
+      state === "flying_to_tree" ||
+      state === "hover_glean" ||
+      state === "flying_to_glean"
+    ) {
+      return "tree";
+    }
+    if (state === "hover_peek" || state === "flying_to_screen_hover") return "screen_hover";
+    return null;
+  }
+
+  private getGleanHoverWorldPos(idx: number, out: THREE.Vector3): THREE.Vector3 {
+    this.getWirePerchWorldPos(idx, out);
+    const len = Math.hypot(out.x, out.z) || 1;
+    // Hover cleanly 0.28m outside the pine needles/wire tips to forage/glean
+    out.x += (out.x / len) * 0.28;
+    out.z += (out.z / len) * 0.28;
+    out.y += 0.04;
+    return out;
+  }
+
+  private recordRecentSlot(history: number[], slot: number, maxLen = 3): void {
+    const idx = history.indexOf(slot);
+    if (idx !== -1) history.splice(idx, 1);
+    history.push(slot);
+    while (history.length > maxLen) history.shift();
+  }
+
+  private getWirePerchWorldPos(idx: number, out: THREE.Vector3): THREE.Vector3 {
+    const safeIdx = ((idx % this.wirePerchSlots.length) + this.wirePerchSlots.length) % this.wirePerchSlots.length;
+    out.copy(this.wirePerchSlots[safeIdx]);
+    if (this.treeAnchor) {
+      out.applyMatrix4(this.treeAnchor.matrixWorld);
+    }
+    return out;
+  }
+
+  private getScreenHoverWorldPos(
+    ndcX: number,
+    ndcY: number,
+    camera: THREE.PerspectiveCamera,
+    out: THREE.Vector3
+  ): THREE.Vector3 {
+    const isPortrait = camera.aspect < 0.9;
+    const hoverDist = isPortrait ? 2.75 : 2.42;
+    this.tmpProjected.set(ndcX, ndcY, 0.5).unproject(camera);
+    this.tmpDir.subVectors(this.tmpProjected, camera.position).normalize();
+    out.copy(camera.position).addScaledVector(this.tmpDir, hoverDist);
+    return out;
+  }
+
+  private isSpotOccupied(
+    zone: PerchZone,
+    slotIndex: number,
+    worldPos: THREE.Vector3,
+    excludeAgentId: number,
+    minDistSq = 0.16
+  ): boolean {
+    for (const other of this.agents) {
+      if (other.id === excludeAgentId) continue;
+      if (other.state === "offscreen_wait" || other.state === "flying_away") continue;
+
+      const otherZone = this.getStateZone(other.state);
+      if (zone === "screen_hover" && otherZone === "screen_hover") {
+        return true;
+      }
+      if (otherZone === zone && other.perchSlotIndex === slotIndex && slotIndex >= 0) {
+        return true;
+      }
+
+      const refPos = this.isFlying(other.state) ? other.flightEnd : other.mesh.root.position;
+      if (refPos.distanceToSquared(worldPos) < minDistSq) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private countGroundBirds(excludeAgentId?: number): number {
+    let n = 0;
+    for (const a of this.agents) {
+      if (a.id === excludeAgentId) continue;
+      if (
+        a.state === "perched_snow" ||
+        a.state === "flying_to_snow" ||
+        a.state === "perched_floor_branch" ||
+        a.state === "flying_to_floor_branch"
+      ) {
+        n++;
+      }
+    }
+    return n;
+  }
+
+  private findFreeBranchSlot(
+    excludeAgentId: number,
+    avoidRecent?: number[],
+    preferDifferentFrom?: number
+  ): number | null {
+    const count = this.branchRig.worldPerchPoints.length;
+    const indices = Array.from({ length: count }, (_, i) => i).sort(() => Math.random() - 0.5);
+    const fresh = indices.filter(
+      (i) => i !== preferDifferentFrom && (!avoidRecent || !avoidRecent.includes(i))
+    );
+    const fallback = indices.filter((i) => !fresh.includes(i));
+    for (const idx of [...fresh, ...fallback]) {
+      if (preferDifferentFrom !== undefined && idx === preferDifferentFrom && count > 1) {
+        continue;
+      }
+      if (!this.isSpotOccupied("branch", idx, this.branchRig.worldPerchPoints[idx], excludeAgentId, 0.1)) {
+        return idx;
+      }
+    }
+    return null;
+  }
+
+  private findFreeFloorSlot(
+    excludeAgentId: number,
+    avoidRecent?: number[],
+    preferDifferentFrom?: number
+  ): number | null {
+    const count = this.floorBranchRig.perchPoints.length;
+    const indices = Array.from({ length: count }, (_, i) => i).sort(() => Math.random() - 0.5);
+    const fresh = indices.filter(
+      (i) => i !== preferDifferentFrom && (!avoidRecent || !avoidRecent.includes(i))
+    );
+    const fallback = indices.filter((i) => !fresh.includes(i));
+    for (const idx of [...fresh, ...fallback]) {
+      if (preferDifferentFrom !== undefined && idx === preferDifferentFrom && count > 1) {
+        continue;
+      }
+      if (!this.isSpotOccupied("floor_branch", idx, this.floorBranchRig.perchPoints[idx], excludeAgentId, 0.14)) {
+        return idx;
+      }
+    }
+    return null;
+  }
+
+  private findFreeSnowSlot(
+    excludeAgentId: number,
+    preferNear?: THREE.Vector3,
+    avoidRecent?: number[],
+    preferDifferentFrom?: number
+  ): number | null {
+    const count = this.snowForageSlots.length;
+    if (count === 0) return null;
+    const indices = Array.from({ length: count }, (_, i) => i);
+    if (preferNear) {
+      indices.sort(
+        (a, b) =>
+          this.snowForageSlots[a].distanceToSquared(preferNear) -
+          this.snowForageSlots[b].distanceToSquared(preferNear)
+      );
+    } else {
+      indices.sort(() => Math.random() - 0.5);
+    }
+    const ordered = [
+      ...indices.filter((i) => !avoidRecent || !avoidRecent.includes(i)),
+      ...indices.filter((i) => avoidRecent && avoidRecent.includes(i)),
+    ];
+    for (const idx of ordered) {
+      if (preferDifferentFrom !== undefined && idx === preferDifferentFrom && count > 1) {
+        continue;
+      }
+      if (!this.isSpotOccupied("snow", idx, this.snowForageSlots[idx], excludeAgentId, 0.18)) {
+        return idx;
+      }
+    }
+    return null;
+  }
+
+  private findFreeTreeSlot(
+    excludeAgentId: number,
+    camera?: THREE.PerspectiveCamera,
+    preferHigh = false,
+    avoidRecent?: number[],
+    preferDifferentFrom?: number
+  ): number | null {
+    const count = this.wirePerchSlots.length;
+    if (count === 0) return null;
+
+    let camDirX = 0;
+    let camDirZ = 1;
+    if (camera) {
+      const len = Math.hypot(camera.position.x, camera.position.z) || 1;
+      camDirX = camera.position.x / len;
+      camDirZ = camera.position.z / len;
+    }
+
+    const freshCandidates: number[] = [];
+    const repeatCandidates: number[] = [];
+
+    for (let i = 0; i < count; i++) {
+      if (preferDifferentFrom !== undefined && i === preferDifferentFrom && count > 1) {
+        continue;
+      }
+      this.getWirePerchWorldPos(i, this.tmpWorldSlot);
+      // Keep tree-landed birds well separated (>= 0.48m) so multiple birds on tree look spacious!
+      if (this.isSpotOccupied("tree", i, this.tmpWorldSlot, excludeAgentId, 0.23)) {
+        continue;
+      }
+      const spotR = Math.hypot(this.tmpWorldSlot.x, this.tmpWorldSlot.z) || 1;
+      const visibilityDot = (this.tmpWorldSlot.x * camDirX + this.tmpWorldSlot.z * camDirZ) / spotR;
+      if (visibilityDot < 0.14) continue;
+
+      if (preferHigh && this.tmpWorldSlot.y < 1.35 && Math.random() < 0.65) {
+        continue;
+      }
+      if (avoidRecent && avoidRecent.includes(i)) {
+        repeatCandidates.push(i);
+      } else {
+        freshCandidates.push(i);
+      }
+    }
+
+    const pool = freshCandidates.length > 0 ? freshCandidates : repeatCandidates;
+    if (pool.length > 0) {
+      return pool[Math.floor(Math.random() * pool.length)];
+    }
+
+    // Fallback across all non-overlapping wire spots
+    for (let i = 0; i < count; i++) {
+      if (preferDifferentFrom !== undefined && i === preferDifferentFrom && count > 1) continue;
+      this.getWirePerchWorldPos(i, this.tmpWorldSlot);
+      if (!this.isSpotOccupied("tree", i, this.tmpWorldSlot, excludeAgentId, 0.2)) {
+        return i;
+      }
+    }
+    return null;
+  }
+
+  private pickScreenHoverPath(camera: THREE.PerspectiveCamera): {
+    startX: number;
+    startY: number;
+    endX: number;
+    endY: number;
+  } {
+    const isPortrait = camera.aspect < 0.9;
+    const routes = isPortrait
+      ? [
+          { startX: -0.34, startY: 0.56, endX: 0.28, endY: 0.36 },
+          { startX: 0.34, startY: 0.52, endX: -0.22, endY: 0.34 },
+          { startX: -0.18, startY: 0.34, endX: 0.24, endY: 0.54 },
+        ]
+      : [
+          { startX: -0.24, startY: 0.44, endX: 0.32, endY: 0.16 },
+          { startX: 0.52, startY: 0.38, endX: 0.12, endY: 0.14 },
+          { startX: 0.08, startY: 0.46, endX: 0.54, endY: 0.2 },
+          { startX: -0.12, startY: 0.2, endX: 0.38, endY: 0.4 },
+        ];
+    return routes[Math.floor(Math.random() * routes.length)];
+  }
+
+  private countOffscreenOrLeaving(excludeAgentId?: number): number {
+    let n = 0;
+    for (const a of this.agents) {
+      if (a.id === excludeAgentId) continue;
+      if (a.state === "offscreen_wait" || a.state === "flying_away") n++;
+    }
+    return n;
   }
 
   /**
@@ -838,32 +1215,32 @@ export class WinterBirdFlock {
       const origin = new THREE.Vector3(0, 1.8, 0);
       if (mode === 0) {
         return origin
-          .addScaledVector(right, 11.5 + Math.random() * 2.5)
-          .addScaledVector(up, 1.2 + Math.random() * 2.5)
-          .addScaledVector(forward, (Math.random() - 0.5) * 3.5);
+          .addScaledVector(right, 10.5 + Math.random() * 2.2)
+          .addScaledVector(up, 1.2 + Math.random() * 2.2)
+          .addScaledVector(forward, (Math.random() - 0.5) * 3.0);
       }
       if (mode === 1) {
         return origin
-          .addScaledVector(right, -(11.5 + Math.random() * 2.5))
-          .addScaledVector(up, 1.4 + Math.random() * 2.5)
-          .addScaledVector(forward, (Math.random() - 0.5) * 3.5);
+          .addScaledVector(right, -(10.5 + Math.random() * 2.2))
+          .addScaledVector(up, 1.4 + Math.random() * 2.2)
+          .addScaledVector(forward, (Math.random() - 0.5) * 3.0);
       }
       if (mode === 2) {
         return origin
-          .addScaledVector(right, (Math.random() - 0.5) * 9)
-          .addScaledVector(up, 7.8 + Math.random() * 2.0)
-          .addScaledVector(forward, 2.5 + Math.random() * 3.0);
+          .addScaledVector(right, (Math.random() - 0.5) * 8)
+          .addScaledVector(up, 7.2 + Math.random() * 1.8)
+          .addScaledVector(forward, 2.2 + Math.random() * 2.5);
       }
       return origin
-        .addScaledVector(right, (Math.random() - 0.5) * 7)
-        .addScaledVector(up, 2.2 + Math.random() * 2.2)
-        .addScaledVector(forward, 11.0 + Math.random() * 3.0);
+        .addScaledVector(right, (Math.random() - 0.5) * 6.5)
+        .addScaledVector(up, 2.0 + Math.random() * 2.0)
+        .addScaledVector(forward, 10.2 + Math.random() * 2.5);
     }
 
     const dir = mode % 2 === 0 ? 1 : -1;
     return new THREE.Vector3(
-      dir * (11.5 + Math.random() * 2.5),
-      3.0 + Math.random() * 2.5,
+      dir * (10.5 + Math.random() * 2.0),
+      3.0 + Math.random() * 2.2,
       (Math.random() - 0.5) * 4
     );
   }
@@ -872,34 +1249,218 @@ export class WinterBirdFlock {
     agent: BirdAgent,
     nextState: BirdState,
     target: THREE.Vector3,
-    arcLift = 0.85,
+    pathStyle: FlightPathStyle = "direct_arc",
     speedMultiplier = 1
   ) {
     agent.state = nextState;
     agent.flightProgress = 0;
+    agent.flightStyle = pathStyle;
     agent.flightStart.copy(agent.mesh.root.position);
     agent.flightEnd.copy(target);
 
     const dist = agent.flightStart.distanceTo(agent.flightEnd);
-    const baseSpeed = agent.style === "swooper" ? 5.15 : 4.6;
+    const baseSpeed =
+      pathStyle === "quick_hop"
+        ? 4.0
+        : agent.style === "swooper"
+          ? 6.4
+          : 5.7;
+    const minDur = pathStyle === "quick_hop" ? 0.26 : 0.48;
     agent.flightDuration = THREE.MathUtils.clamp(
       (dist / baseSpeed) * speedMultiplier,
-      0.62,
-      2.45
+      minDur,
+      1.75
     );
 
-    const mid = agent.flightStart
-      .clone()
-      .add(agent.flightEnd)
-      .multiplyScalar(0.5);
-    const extraArc = agent.style === "swooper" ? arcLift * 1.45 : arcLift;
-    mid.y += extraArc + Math.random() * 0.45;
-    mid.z += (Math.random() - 0.5) * (agent.style === "swooper" ? 1.55 : 0.85);
-    agent.flightControl.copy(mid);
+    const start = agent.flightStart;
+    const end = agent.flightEnd;
+    const dir = end.clone().sub(start);
+    const side = new THREE.Vector3(-dir.z, 0, dir.x);
+    if (side.lengthSq() > 0.0001) {
+      side.normalize();
+    } else {
+      side.set(1, 0, 0);
+    }
+
+    if (pathStyle === "quick_hop") {
+      const lift = Math.max(0.16, Math.min(0.42, dist * 0.42));
+      agent.flightCtrl1.copy(start).lerp(end, 0.32).add(new THREE.Vector3(0, lift, 0));
+      agent.flightCtrl2.copy(start).lerp(end, 0.68).add(new THREE.Vector3(0, lift * 0.9, 0));
+    } else if (pathStyle === "tree_orbit") {
+      // Sweeps gracefully outward in front of the tree along a curved figure-S
+      const lateralSign = agent.id % 2 === 0 ? 1 : -1;
+      agent.flightCtrl1
+        .copy(start)
+        .lerp(end, 0.33)
+        .addScaledVector(side, lateralSign * 1.35)
+        .add(new THREE.Vector3(0, 1.15, 0.55));
+      agent.flightCtrl2
+        .copy(start)
+        .lerp(end, 0.68)
+        .addScaledVector(side, -lateralSign * 0.6)
+        .add(new THREE.Vector3(0, 0.85, 0.45));
+    } else if (pathStyle === "wide_swoop") {
+      const lateralSign = Math.random() > 0.5 ? 1 : -1;
+      const swing = (0.75 + Math.random() * 0.5) * lateralSign;
+      agent.flightCtrl1
+        .copy(start)
+        .lerp(end, 0.3)
+        .addScaledVector(side, swing)
+        .add(new THREE.Vector3(0, 1.0, 0));
+      agent.flightCtrl2
+        .copy(start)
+        .lerp(end, 0.72)
+        .addScaledVector(side, swing * 0.42)
+        .add(new THREE.Vector3(0, 0.65, 0));
+    } else {
+      const lift = agent.style === "swooper" ? 0.95 : 0.72;
+      const jitterSide = (Math.random() - 0.5) * 0.6;
+      agent.flightCtrl1
+        .copy(start)
+        .lerp(end, 0.34)
+        .addScaledVector(side, jitterSide)
+        .add(new THREE.Vector3(0, lift, 0));
+      agent.flightCtrl2
+        .copy(start)
+        .lerp(end, 0.68)
+        .addScaledVector(side, jitterSide * 0.48)
+        .add(new THREE.Vector3(0, lift * 0.82, 0));
+    }
+  }
+
+  private launchToFreeDestination(
+    agent: BirdAgent,
+    camera?: THREE.PerspectiveCamera,
+    avoidZone?: PerchZone
+  ): void {
+    const pickStyle = (): FlightPathStyle => {
+      const r = Math.random();
+      if (r < 0.36) return "wide_swoop";
+      if (r < 0.62) return "tree_orbit";
+      return "direct_arc";
+    };
+
+    // Never let all 3 birds cluster down on the floor; allow at most 1 ground bird normally
+    const allowGround = this.countGroundBirds(agent.id) < 1;
+    const hoverBusy =
+      this.screenHoverCooldown > 0 ||
+      this.agents.some(
+        (a) =>
+          a.id !== agent.id &&
+          (a.state === "hover_peek" || a.state === "flying_to_screen_hover")
+      );
+
+    // Authentic species roles: id 0 (Tit) & id 2 (Goldcrest) favor canopy/gleaning/branch; id 1 (Robin) favors sallying log/snow/branch
+    const options: PerchZone[] =
+      agent.id === 1
+        ? ["branch", "tree", ...(allowGround ? (["floor_branch", "snow"] as PerchZone[]) : [])]
+        : ["tree", "glean", "branch", ...(allowGround ? (["snow", "floor_branch"] as PerchZone[]) : [])];
+
+    if (!hoverBusy && camera && avoidZone !== "screen_hover" && Math.random() < 0.32) {
+      options.push("screen_hover");
+    }
+
+    const filtered = options.filter((z) => z !== avoidZone);
+    filtered.sort(() => Math.random() - 0.5);
+
+    for (const zone of filtered) {
+      if (zone === "screen_hover" && camera) {
+        const route = this.pickScreenHoverPath(camera);
+        const worldTarget = this.getScreenHoverWorldPos(route.startX, route.startY, camera, new THREE.Vector3());
+        if (!this.isSpotOccupied("screen_hover", -1, worldTarget, agent.id, 0.28)) {
+          agent.hoverNdcX = route.startX;
+          agent.hoverNdcY = route.startY;
+          agent.hoverEndNdcX = route.endX;
+          agent.hoverEndNdcY = route.endY;
+          agent.perchSlotIndex = -1;
+          this.screenHoverCooldown = 14 + Math.random() * 8;
+          this.startFlight(agent, "flying_to_screen_hover", worldTarget, "wide_swoop", 0.78);
+          return;
+        }
+      } else if (zone === "glean") {
+        const slot = this.findFreeTreeSlot(
+          agent.id,
+          camera,
+          agent.style === "swooper",
+          agent.recentTreeSlots
+        );
+        if (slot !== null) {
+          agent.perchSlotIndex = slot;
+          this.recordRecentSlot(agent.recentTreeSlots, slot, 4);
+          const worldTarget = this.getGleanHoverWorldPos(slot, new THREE.Vector3());
+          this.startFlight(agent, "flying_to_glean", worldTarget, pickStyle(), 0.78);
+          return;
+        }
+      } else if (zone === "branch") {
+        const slot = this.findFreeBranchSlot(agent.id, agent.recentBranchSlots);
+        if (slot !== null) {
+          agent.perchSlotIndex = slot;
+          this.recordRecentSlot(agent.recentBranchSlots, slot, 2);
+          agent.branchHopsLeft = Math.random() < 0.65 ? 1 : 0;
+          this.startFlight(agent, "flying_to_branch", this.branchRig.worldPerchPoints[slot], pickStyle(), 0.8);
+          return;
+        }
+      } else if (zone === "floor_branch") {
+        const slot = this.findFreeFloorSlot(agent.id, agent.recentFloorSlots);
+        if (slot !== null) {
+          agent.perchSlotIndex = slot;
+          this.recordRecentSlot(agent.recentFloorSlots, slot, 2);
+          this.startFlight(agent, "flying_to_floor_branch", this.floorBranchRig.perchPoints[slot], pickStyle(), 0.84);
+          return;
+        }
+      } else if (zone === "snow") {
+        const slot = this.findFreeSnowSlot(agent.id, undefined, agent.recentSnowSlots);
+        if (slot !== null) {
+          agent.perchSlotIndex = slot;
+          this.recordRecentSlot(agent.recentSnowSlots, slot, 3);
+          agent.miniHopsLeft = Math.random() < 0.55 ? 1 : 0;
+          this.startFlight(agent, "flying_to_snow", this.snowForageSlots[slot], pickStyle(), 0.82);
+          return;
+        }
+      } else if (zone === "tree") {
+        const slot = this.findFreeTreeSlot(
+          agent.id,
+          camera,
+          agent.style === "swooper" && Math.random() < 0.6,
+          agent.recentTreeSlots
+        );
+        if (slot !== null) {
+          agent.perchSlotIndex = slot;
+          this.recordRecentSlot(agent.recentTreeSlots, slot, 4);
+          agent.treeHopsLeft = 1 + Math.floor(Math.random() * 2);
+          const target = this.getWirePerchWorldPos(slot, new THREE.Vector3());
+          this.startFlight(agent, "flying_to_tree", target, pickStyle(), 0.84);
+          return;
+        }
+      }
+    }
+
+    // Fallback: pick any free visible tree wire slot so nobody crowds the floor
+    const fallbackTree = this.findFreeTreeSlot(agent.id, camera, false, agent.recentTreeSlots);
+    if (fallbackTree !== null) {
+      agent.perchSlotIndex = fallbackTree;
+      this.recordRecentSlot(agent.recentTreeSlots, fallbackTree, 4);
+      agent.treeHopsLeft = 1;
+      this.startFlight(
+        agent,
+        "flying_to_tree",
+        this.getWirePerchWorldPos(fallbackTree, new THREE.Vector3()),
+        "tree_orbit",
+        0.84
+      );
+      return;
+    }
+
+    this.startFlight(
+      agent,
+      "flying_away",
+      this.getFarOffscreenPoint(agent.id + 1, camera),
+      "wide_swoop"
+    );
   }
 
   /**
-   * User directly taps/clicks a bird -> returns its takeoff world position for a snow puff & launches it to a new perch!
+   * User directly taps/clicks a bird -> cute puff + excited chirp + brisk swoop to a new non-overlapping perch!
    */
   public pokeBird(
     birdId: number,
@@ -912,111 +1473,168 @@ export class WinterBirdFlock {
     if (agent.state === "perched_branch") {
       this.branchVelZ -= 0.24;
     }
+    agent.chirpTimer = 0.5;
+    agent.tailFlick = 1.0;
 
-    if (agent.state === "perched_tree" || agent.state === "perched_snow") {
-      const branchSlot = agent.id % this.branchRig.worldPerchPoints.length;
-      agent.perchSlotIndex = branchSlot;
-      this.startFlight(
-        agent,
-        "flying_to_branch",
-        this.branchRig.worldPerchPoints[branchSlot],
-        0.95,
-        0.78
-      );
-    } else if (agent.state === "perched_branch" || agent.state === "perched_floor_branch") {
-      if (agent.style === "swooper") {
-        const snowSlot = Math.floor(Math.random() * SNOW_FORAGE_SLOTS.length);
-        agent.perchSlotIndex = snowSlot;
-        this.startFlight(
-          agent,
-          "flying_to_snow",
-          SNOW_FORAGE_SLOTS[snowSlot],
-          1.15,
-          0.8
-        );
-      } else {
-        const treeSlot = Math.floor(Math.random() * this.wirePerchSlots.length);
-        agent.perchSlotIndex = treeSlot;
-        this.startFlight(
-          agent,
-          "flying_to_tree",
-          this.wirePerchSlots[treeSlot],
-          0.85,
-          0.78
-        );
-      }
-    } else {
-      // If poked mid-air, swoop briskly to the tree wire!
-      const treeSlot = Math.floor(Math.random() * this.wirePerchSlots.length);
-      agent.perchSlotIndex = treeSlot;
-      this.startFlight(
-        agent,
-        "flying_to_tree",
-        this.wirePerchSlots[treeSlot],
-        0.9,
-        0.8
-      );
-    }
-    void camera;
+    const currentZone = this.getStateZone(agent.state) ?? undefined;
+    this.launchToFreeDestination(agent, camera, currentZone);
     return origin;
   }
 
   /**
-   * User taps the foreground lower-right branch -> spring bounce + invites a bird or hops perched birds!
+   * User taps empty sky or open snow -> calls an available bird to either peek near the tap on screen or hop down!
+   */
+  public tapEnvironment(
+    ndcX: number,
+    ndcY: number,
+    snowWorldPoint: THREE.Vector3 | null,
+    camera: THREE.PerspectiveCamera
+  ): void {
+    const candidate =
+      this.agents.find((a) => !this.isFlying(a.state) && a.state !== "hover_peek") ??
+      this.agents.find((a) => a.state === "offscreen_wait");
+    if (!candidate) return;
+
+    if (snowWorldPoint) {
+      const slot = this.findFreeSnowSlot(candidate.id, snowWorldPoint);
+      if (slot !== null) {
+        candidate.perchSlotIndex = slot;
+        candidate.miniHopsLeft = 1;
+        this.recordRecentSlot(candidate.recentSnowSlots, slot, 3);
+        if (candidate.state === "offscreen_wait") {
+          candidate.mesh.root.position.copy(this.getFarOffscreenPoint(candidate.id, camera));
+        }
+        this.startFlight(
+          candidate,
+          "flying_to_snow",
+          this.snowForageSlots[slot],
+          "wide_swoop",
+          0.74
+        );
+        return;
+      }
+    }
+
+    const hoverBusy = this.agents.some(
+      (a) =>
+        a.id !== candidate.id &&
+        (a.state === "hover_peek" || a.state === "flying_to_screen_hover")
+    );
+    if (!hoverBusy) {
+      const isPortrait = camera.aspect < 0.9;
+      const clampedX = THREE.MathUtils.clamp(ndcX, isPortrait ? -0.45 : -0.35, 0.65);
+      const clampedY = THREE.MathUtils.clamp(ndcY, isPortrait ? 0.2 : 0.05, 0.68);
+      const worldTarget = this.getScreenHoverWorldPos(clampedX, clampedY, camera, new THREE.Vector3());
+      if (!this.isSpotOccupied("screen_hover", -1, worldTarget, candidate.id, 0.25)) {
+        candidate.hoverNdcX = clampedX;
+        candidate.hoverNdcY = clampedY;
+        // Sweep briskly downward/sideways after glancing at the tap rather than staying parked
+        candidate.hoverEndNdcX = THREE.MathUtils.clamp(
+          clampedX + (clampedX > 0 ? -0.26 : 0.28),
+          -0.45,
+          0.62
+        );
+        candidate.hoverEndNdcY = THREE.MathUtils.clamp(clampedY - 0.18, isPortrait ? 0.2 : -0.05, 0.62);
+        candidate.perchSlotIndex = -1;
+        this.screenHoverCooldown = 12.0;
+        if (candidate.state === "offscreen_wait") {
+          candidate.mesh.root.position.copy(this.getFarOffscreenPoint(candidate.id + 1, camera));
+        }
+        this.startFlight(candidate, "flying_to_screen_hover", worldTarget, "wide_swoop", 0.72);
+      }
+    }
+  }
+
+  /**
+   * User taps the foreground lower-right branch -> spring bounce + hops perched birds to a different twig or calls one in!
    */
   public tapPerchBranch(): THREE.Vector3 {
-    this.branchVelZ -= 0.34;
+    this.branchVelZ -= 0.36;
     const perched = this.agents.filter((a) => a.state === "perched_branch");
     if (perched.length > 0) {
       perched.forEach((a) => {
-        a.hopProgress = 0;
-        a.tailFlick = 1.0;
+        const nextTwig = this.findFreeBranchSlot(a.id, a.recentBranchSlots, a.perchSlotIndex);
+        if (nextTwig !== null && Math.random() < 0.65) {
+          a.perchSlotIndex = nextTwig;
+          this.recordRecentSlot(a.recentBranchSlots, nextTwig, 2);
+          this.startFlight(a, "flying_to_branch", this.branchRig.worldPerchPoints[nextTwig], "quick_hop", 0.8);
+        } else {
+          a.hopProgress = 0;
+          a.tailFlick = 1.0;
+          a.chirpTimer = 0.55;
+          a.happyFlutterTimer = 0.45;
+        }
       });
     } else {
-      const waiting = this.agents.find((a) => a.state === "offscreen_wait");
-      if (waiting) {
-        waiting.stateTimer = waiting.stateDuration;
+      const slot = this.findFreeBranchSlot(-1);
+      if (slot !== null) {
+        const candidate =
+          this.agents.find((a) => a.state === "offscreen_wait") ??
+          this.agents.find((a) => !this.isFlying(a.state) && a.state !== "perched_branch");
+        if (candidate) {
+          candidate.perchSlotIndex = slot;
+          this.recordRecentSlot(candidate.recentBranchSlots, slot, 2);
+          if (candidate.state === "offscreen_wait") {
+            candidate.mesh.root.position.copy(this.getFarOffscreenPoint(candidate.id));
+          }
+          this.startFlight(
+            candidate,
+            "flying_to_branch",
+            this.branchRig.worldPerchPoints[slot],
+            "wide_swoop",
+            0.75
+          );
+        }
       }
     }
     return this.branchRig.worldPerchPoints[0].clone();
   }
 
   /**
-   * Called when user taps the Christmas tree — startles perched tree birds!
+   * User taps the heavy fallen floor log -> cute puff + hops perched log birds or invites one down!
+   */
+  public tapFloorBranch(camera?: THREE.PerspectiveCamera): THREE.Vector3 {
+    const perched = this.agents.filter((a) => a.state === "perched_floor_branch");
+    if (perched.length > 0) {
+      perched.forEach((a) => {
+        a.hopProgress = 0;
+        a.tailFlick = 1.0;
+        a.chirpTimer = 0.55;
+        a.fluffTimer = 0.45;
+      });
+    } else {
+      const slot = this.findFreeFloorSlot(-1);
+      if (slot !== null) {
+        const candidate =
+          this.agents.find((a) => !this.isFlying(a.state) && a.state !== "perched_floor_branch") ??
+          this.agents.find((a) => a.state === "offscreen_wait");
+        if (candidate) {
+          candidate.perchSlotIndex = slot;
+          this.recordRecentSlot(candidate.recentFloorSlots, slot, 2);
+          if (candidate.state === "offscreen_wait") {
+            candidate.mesh.root.position.copy(this.getFarOffscreenPoint(candidate.id + 1, camera));
+          }
+          this.startFlight(
+            candidate,
+            "flying_to_floor_branch",
+            this.floorBranchRig.perchPoints[slot],
+            "wide_swoop",
+            0.76
+          );
+        }
+      }
+    }
+    return this.floorBranchRig.perchPoints[0].clone();
+  }
+
+  /**
+   * Called when user taps the Christmas tree — startles perched tree birds to nearby free spots!
    */
   public startleTreeBirds(camera?: THREE.PerspectiveCamera): void {
     this.agents.forEach((agent) => {
       if (agent.state === "perched_tree") {
-        const roll = Math.random();
-        if (roll < 0.45) {
-          const branchSlot = agent.id % this.branchRig.worldPerchPoints.length;
-          agent.perchSlotIndex = branchSlot;
-          this.startFlight(
-            agent,
-            "flying_to_branch",
-            this.branchRig.worldPerchPoints[branchSlot],
-            0.75,
-            0.82
-          );
-        } else if (roll < 0.72) {
-          const floorSlot = agent.id % this.floorBranchRig.perchPoints.length;
-          agent.perchSlotIndex = floorSlot;
-          this.startFlight(
-            agent,
-            "flying_to_floor_branch",
-            this.floorBranchRig.perchPoints[floorSlot],
-            0.7,
-            0.85
-          );
-        } else {
-          this.startFlight(
-            agent,
-            "flying_away",
-            this.getFarOffscreenPoint(agent.id + 1, camera),
-            1.1,
-            0.85
-          );
-        }
+        agent.chirpTimer = 0.45;
+        this.launchToFreeDestination(agent, camera, "tree");
       }
     });
   }
@@ -1028,22 +1646,26 @@ export class WinterBirdFlock {
     camera: THREE.PerspectiveCamera,
     onTreeLand?: () => void
   ): void {
-    // 1. Keep lower-right branch permanently anchored to the camera's lower-right viewport edge
+    // Keep swaying tree wire anchor matrix current so perched birds ride the tree motion with zero lag
+    this.treeAnchor?.updateMatrixWorld(true);
+    this.screenHoverCooldown = Math.max(0, this.screenHoverCooldown - dt);
+
+    // 1. Keep lower-right branch anchored cleanly inside visible viewport on BOTH portrait mobile and desktop
     const targetBranchZ = -windX * 1.45;
     this.branchVelZ +=
       ((targetBranchZ - this.branchAngleZ) * 32 - this.branchVelZ * 5.2) * dt;
     this.branchAngleZ += this.branchVelZ * dt;
 
-    // Responsive placement so the foreground branch & BOTH bird perches sit cleanly inside the lower-right on desktop AND mobile!
     const isPortrait = camera.aspect < 0.9;
-    const distFromCam = isPortrait ? 4.85 : 4.45;
+    const distFromCam = isPortrait ? 4.95 : 4.45;
     const vHalf =
       Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)) * distFromCam;
     const hHalf = vHalf * camera.aspect;
 
+    this.branchRig.group.scale.setScalar(isPortrait ? 0.74 : 1.0);
     this.tmpCamOffset.set(
-      isPortrait ? hHalf * 0.98 : hHalf * 0.8,
-      isPortrait ? -vHalf * 0.44 : -vHalf * 0.62,
+      isPortrait ? hHalf * 0.88 : hHalf * 0.75,
+      isPortrait ? -vHalf * 0.2 : -vHalf * 0.56,
       -distFromCam
     );
     this.tmpCamOffset.applyMatrix4(camera.matrixWorld);
@@ -1062,82 +1684,77 @@ export class WinterBirdFlock {
     }
 
     this.agents.forEach((agent) => {
-      const { root, bodyGroup, headPivot, leftWingPivot, rightWingPivot, tailPivot, legsGroup } =
-        agent.mesh;
+      const {
+        root,
+        bodyGroup,
+        headPivot,
+        beakPivot,
+        leftWingPivot,
+        rightWingPivot,
+        tailPivot,
+        legsGroup,
+      } = agent.mesh;
 
       if (agent.state === "offscreen_wait") {
         setBirdOpacity(agent.mesh, 0);
         agent.stateTimer += dt;
         if (agent.stateTimer >= agent.stateDuration) {
           const freshSpawn = this.getFarOffscreenPoint(
-            agent.style === "swooper"
-              ? 1 + Math.floor(elapsed)
-              : agent.id + Math.floor(elapsed * 3),
+            agent.id + Math.floor(elapsed * 2),
             camera
           );
           root.position.copy(freshSpawn);
 
-          // Golden Crested Finch ("swooper") enters high from upper-left/sky toward upper tree or snow floor
-          if (agent.style === "swooper") {
-            const topMin = Math.max(0, this.wirePerchSlots.length - 4);
-            const treeSlot =
-              topMin + Math.floor(Math.random() * (this.wirePerchSlots.length - topMin));
-            agent.perchSlotIndex = treeSlot;
-            this.startFlight(
-              agent,
-              "flying_to_tree",
-              this.wirePerchSlots[treeSlot],
-              1.15
-            );
-            return;
+          // On initial scene opening, spread all 3 birds across branch + tree + hover/log so none cluster on the ground!
+          if (elapsed < 4.0) {
+            if (agent.id === 0) {
+              const s = this.findFreeBranchSlot(agent.id) ?? 0;
+              agent.perchSlotIndex = s;
+              this.recordRecentSlot(agent.recentBranchSlots, s, 2);
+              this.startFlight(agent, "flying_to_branch", this.branchRig.worldPerchPoints[s], "wide_swoop");
+              return;
+            }
+            if (agent.id === 1) {
+              const s = this.findFreeFloorSlot(agent.id) ?? 0;
+              agent.perchSlotIndex = s;
+              this.recordRecentSlot(agent.recentFloorSlots, s, 2);
+              this.startFlight(agent, "flying_to_floor_branch", this.floorBranchRig.perchPoints[s], "wide_swoop");
+              return;
+            }
+            const ts = this.findFreeTreeSlot(agent.id, camera, true);
+            if (ts !== null) {
+              agent.perchSlotIndex = ts;
+              this.recordRecentSlot(agent.recentTreeSlots, ts, 4);
+              agent.treeHopsLeft = 1;
+              this.startFlight(
+                agent,
+                "flying_to_tree",
+                this.getWirePerchWorldPos(ts, new THREE.Vector3()),
+                "tree_orbit"
+              );
+              return;
+            }
           }
 
-          const roll = Math.random();
-          if (roll < 0.48) {
-            const slot = agent.id % this.branchRig.worldPerchPoints.length;
-            agent.perchSlotIndex = slot;
-            this.startFlight(
-              agent,
-              "flying_to_branch",
-              this.branchRig.worldPerchPoints[slot],
-              0.75
-            );
-          } else if (roll < 0.76) {
-            const floorSlot = agent.id % this.floorBranchRig.perchPoints.length;
-            agent.perchSlotIndex = floorSlot;
-            this.startFlight(
-              agent,
-              "flying_to_floor_branch",
-              this.floorBranchRig.perchPoints[floorSlot],
-              0.8
-            );
-          } else {
-            const treeSlot = Math.floor(Math.random() * this.wirePerchSlots.length);
-            agent.perchSlotIndex = treeSlot;
-            this.startFlight(
-              agent,
-              "flying_to_tree",
-              this.wirePerchSlots[treeSlot],
-              0.9
-            );
-          }
+          this.launchToFreeDestination(agent, camera);
         }
         return;
       }
 
-      const isFlying =
-        agent.state === "flying_to_branch" ||
-        agent.state === "flying_to_floor_branch" ||
-        agent.state === "flying_to_snow" ||
-        agent.state === "flying_to_tree" ||
-        agent.state === "flying_away";
-
-      if (isFlying) {
+      if (this.isFlying(agent.state)) {
+        // Track live moving perch targets cleanly
         if (agent.state === "flying_to_branch") {
           agent.flightEnd.copy(
             this.branchRig.worldPerchPoints[agent.perchSlotIndex]
           );
+        } else if (agent.state === "flying_to_tree") {
+          this.getWirePerchWorldPos(agent.perchSlotIndex, agent.flightEnd);
+        } else if (agent.state === "flying_to_glean") {
+          this.getGleanHoverWorldPos(agent.perchSlotIndex, agent.flightEnd);
+        } else if (agent.state === "flying_to_screen_hover") {
+          this.getScreenHoverWorldPos(agent.hoverNdcX, agent.hoverNdcY, camera, agent.flightEnd);
         }
+
         agent.flightProgress = Math.min(
           agent.flightProgress + dt / agent.flightDuration,
           1
@@ -1147,39 +1764,47 @@ export class WinterBirdFlock {
         const t =
           agent.state === "flying_away"
             ? tRaw * tRaw * (1.25 - 0.25 * tRaw)
-            : 1 - Math.pow(1 - tRaw, 2.2);
+            : 1 - Math.pow(1 - tRaw, 2.15);
 
-        quadraticBezier(
+        cubicBezier(
           agent.flightStart,
-          agent.flightControl,
+          agent.flightCtrl1,
+          agent.flightCtrl2,
           agent.flightEnd,
           t,
           this.tmpPos
         );
-        quadraticBezier(
+        cubicBezier(
           agent.flightStart,
-          agent.flightControl,
+          agent.flightCtrl1,
+          agent.flightCtrl2,
           agent.flightEnd,
           Math.min(t + 0.03, 1),
           this.tmpNextPos
         );
 
-        // Swooper species glides longer with deeper wave-swoops; classic songbirds flap faster
-        const boundFreq = agent.style === "swooper" ? 5.2 : 7.2;
-        const boundAmp = agent.style === "swooper" ? 0.088 : 0.055;
+        const boundFreq = agent.flightStyle === "quick_hop" ? 13.5 : agent.style === "swooper" ? 6.0 : 8.2;
+        const boundAmp = agent.flightStyle === "quick_hop" ? 0.028 : agent.style === "swooper" ? 0.075 : 0.048;
         const boundingCycle = Math.sin(elapsed * boundFreq + agent.id * 2.5);
-        const flapThreshold = agent.style === "swooper" ? 0.15 : -0.25;
-        const isFlapBurst = boundingCycle > flapThreshold || tRaw > 0.78 || tRaw < 0.22;
+        const flapThreshold = agent.style === "swooper" ? 0.12 : -0.25;
+        const isFlapBurst =
+          agent.flightStyle === "quick_hop" ||
+          agent.state === "flying_to_screen_hover" ||
+          agent.state === "flying_to_glean" ||
+          boundingCycle > flapThreshold ||
+          tRaw > 0.74 ||
+          tRaw < 0.24;
         const boundDip = Math.sin(tRaw * Math.PI) * boundingCycle * boundAmp;
         root.position.copy(this.tmpPos);
         root.position.y += boundDip;
 
-        // Smooth distance-based fade when flying far away or swooping in from far offscreen
         const distFromTree = root.position.distanceTo(new THREE.Vector3(0, 1.8, 0));
         if (agent.state === "flying_away") {
-          const distFade = THREE.MathUtils.clamp(1 - (distFromTree - 5.2) / 4.2, 0, 1);
+          const distFade = THREE.MathUtils.clamp(1 - (distFromTree - 5.2) / 4.0, 0, 1);
           const progressFade = THREE.MathUtils.clamp((1 - tRaw) * 3.5, 0, 1);
           setBirdOpacity(agent.mesh, Math.min(distFade, progressFade));
+        } else if (agent.state === "flying_to_screen_hover") {
+          setBirdOpacity(agent.mesh, 1);
         } else {
           const enterFade = THREE.MathUtils.clamp(1 - (distFromTree - 6.8) / 3.8, 0, 1);
           setBirdOpacity(agent.mesh, enterFade);
@@ -1190,18 +1815,19 @@ export class WinterBirdFlock {
           this.tmpDir.normalize();
           const yaw = Math.atan2(this.tmpDir.x, this.tmpDir.z);
           const pitch = -Math.asin(THREE.MathUtils.clamp(this.tmpDir.y, -0.7, 0.7));
+          const landingFlare = tRaw > 0.84 && agent.state !== "flying_away" ? -0.28 * ((tRaw - 0.84) / 0.16) : 0;
           root.rotation.y = yaw;
-          root.rotation.x = THREE.MathUtils.lerp(root.rotation.x, pitch * 0.65, 0.22);
+          root.rotation.x = THREE.MathUtils.lerp(root.rotation.x, pitch * 0.65 + landingFlare, 0.24);
           const bank = THREE.MathUtils.clamp(
-            (agent.flightControl.x - this.tmpPos.x) * 0.22,
-            -0.42,
-            0.42
+            (agent.flightCtrl1.x - this.tmpPos.x) * 0.2,
+            -0.44,
+            0.44
           );
           root.rotation.z = THREE.MathUtils.lerp(root.rotation.z, bank, 0.16);
         }
 
         if (isFlapBurst) {
-          agent.wingPhase += dt * 44;
+          agent.wingPhase += dt * (agent.flightStyle === "quick_hop" ? 56 : 48);
           const flapAngle = Math.sin(agent.wingPhase) * 0.92 + 0.15;
           leftWingPivot.rotation.set(0.18, 0.08, flapAngle);
           rightWingPivot.rotation.set(0.18, -0.08, -flapAngle);
@@ -1210,109 +1836,312 @@ export class WinterBirdFlock {
           rightWingPivot.rotation.z += (0.65 - rightWingPivot.rotation.z) * 0.28;
         }
 
-        const extendLegs = tRaw > 0.82 && agent.state !== "flying_away" ? 1 : 0;
+        const extendLegs = tRaw > 0.8 && agent.state !== "flying_away" && agent.state !== "flying_to_screen_hover" ? 1 : 0;
         legsGroup.rotation.x += ((extendLegs ? 0 : -1.05) - legsGroup.rotation.x) * 0.25;
         bodyGroup.position.y += (0 - bodyGroup.position.y) * 0.2;
         headPivot.rotation.set(0, 0, 0);
-        tailPivot.rotation.x = 0.08;
+        beakPivot.rotation.x += (0 - beakPivot.rotation.x) * 0.3;
+        tailPivot.rotation.x = tRaw > 0.82 ? 0.28 : 0.08;
 
         if (agent.flightProgress >= 1) {
           if (agent.state === "flying_to_branch") {
             setBirdOpacity(agent.mesh, 1);
             agent.state = "perched_branch";
             agent.stateTimer = 0;
-            agent.stateDuration = 4.2 + Math.random() * 3.8;
+            agent.stateDuration = 1.5 + Math.random() * 1.4;
             agent.tailFlick = 1.0;
+            agent.chirpTimer = 0.35;
             this.branchVelZ -= 0.18;
           } else if (agent.state === "flying_to_floor_branch") {
             setBirdOpacity(agent.mesh, 1);
             agent.state = "perched_floor_branch";
             agent.stateTimer = 0;
-            agent.stateDuration = 4.0 + Math.random() * 3.8;
+            agent.stateDuration = 1.5 + Math.random() * 1.2;
             agent.tailFlick = 1.0;
+            agent.chirpTimer = 0.32;
             agent.baseYaw = 0.65 + (Math.random() - 0.5) * 0.9;
           } else if (agent.state === "flying_to_snow") {
             setBirdOpacity(agent.mesh, 1);
             agent.state = "perched_snow";
             agent.stateTimer = 0;
-            agent.stateDuration = 4.2 + Math.random() * 3.2;
+            agent.stateDuration = 1.3 + Math.random() * 1.0;
             agent.tailFlick = 1.0;
             agent.baseYaw = Math.random() * Math.PI * 2;
           } else if (agent.state === "flying_to_tree") {
             setBirdOpacity(agent.mesh, 1);
             agent.state = "perched_tree";
             agent.stateTimer = 0;
-            agent.stateDuration = 4.5 + Math.random() * 4.5;
+            agent.stateDuration = 1.6 + Math.random() * 1.4;
             agent.tailFlick = 1.0;
+            agent.chirpTimer = 0.35;
             agent.baseYaw =
               Math.atan2(root.position.x, root.position.z) +
               (Math.random() - 0.5) * 0.9;
             onTreeLand?.();
+          } else if (agent.state === "flying_to_glean") {
+            setBirdOpacity(agent.mesh, 1);
+            agent.state = "hover_glean";
+            agent.stateTimer = 0;
+            agent.stateDuration = 0.65 + Math.random() * 0.35;
+            agent.chirpTimer = 0.28;
+          } else if (agent.state === "flying_to_screen_hover") {
+            setBirdOpacity(agent.mesh, 1);
+            agent.state = "hover_peek";
+            agent.stateTimer = 0;
+            agent.stateDuration = 1.05 + Math.random() * 0.45;
+            agent.chirpTimer = 0.45;
+            agent.headLookTimer = 0.08;
           } else {
             setBirdOpacity(agent.mesh, 0);
             agent.state = "offscreen_wait";
             agent.stateTimer = 0;
-            agent.stateDuration = 3.2 + Math.random() * 4.2;
+            agent.stateDuration = 1.2 + Math.random() * 1.1;
           }
         }
         return;
       }
 
-      // PERCHED BEHAVIOR (on lower-right branch, heavy floor log, or Christmas tree iron wire)
+      // PINE NEEDLE HOVER-GLEAN ("hover_glean"): real goldcrest/chickadee short burst hovering outside spruce tips before snapping onto a perch!
+      if (agent.state === "hover_glean") {
+        setBirdOpacity(agent.mesh, 1);
+        agent.stateTimer += dt;
+        const pNorm = Math.min(agent.stateTimer / agent.stateDuration, 1);
+
+        this.getGleanHoverWorldPos(agent.perchSlotIndex, this.tmpPos);
+        const sideSway = Math.sin(pNorm * Math.PI * 2) * 0.08;
+        const len = Math.hypot(this.tmpPos.x, this.tmpPos.z) || 1;
+        this.tmpPos.x += (-this.tmpPos.z / len) * sideSway;
+        this.tmpPos.z += (this.tmpPos.x / len) * sideSway;
+        this.tmpPos.y += Math.sin(elapsed * 11 + agent.id) * 0.025;
+        root.position.lerp(this.tmpPos, 0.28);
+
+        // Face inward toward the tree needles/ornaments while pecking/inspecting!
+        const towardTreeYaw = Math.atan2(-root.position.x, -root.position.z);
+        root.rotation.y += (towardTreeYaw - root.rotation.y) * 0.22;
+        root.rotation.x += (0.12 - root.rotation.x) * 0.22;
+        root.rotation.z += (Math.sin(pNorm * Math.PI * 2) * -0.16 - root.rotation.z) * 0.22;
+
+        agent.wingPhase += dt * 56;
+        const gleanFlap = Math.sin(agent.wingPhase) * 0.78 + 0.12;
+        leftWingPivot.rotation.set(0.22, 0.1, gleanFlap);
+        rightWingPivot.rotation.set(0.22, -0.1, -gleanFlap);
+        legsGroup.rotation.x += (-0.9 - legsGroup.rotation.x) * 0.25;
+        tailPivot.rotation.x = 0.28 + Math.sin(elapsed * 15) * 0.06;
+
+        // Quick curious needle-inspecting pecks
+        headPivot.rotation.x = Math.sin(elapsed * 16) * 0.22;
+        headPivot.rotation.y = Math.sin(elapsed * 7) * 0.25;
+        headPivot.rotation.z = Math.cos(elapsed * 9) * 0.18;
+
+        if (agent.stateTimer >= agent.stateDuration) {
+          // Snap swiftly onto the iron wire right beside it, or dart elsewhere!
+          if (Math.random() < 0.68) {
+            this.startFlight(
+              agent,
+              "flying_to_tree",
+              this.getWirePerchWorldPos(agent.perchSlotIndex, new THREE.Vector3()),
+              "quick_hop",
+              0.8
+            );
+          } else {
+            this.launchToFreeDestination(agent, camera, "tree");
+          }
+        }
+        return;
+      }
+
+      // CUTE GLIDING SCREEN PEEK ("hover_peek"): rare brief fly-by curve near the camera, tilts head at user & peels down/right!
+      if (agent.state === "hover_peek") {
+        setBirdOpacity(agent.mesh, 1);
+        agent.stateTimer += dt;
+        const pNorm = Math.min(agent.stateTimer / agent.stateDuration, 1);
+        // Smoothstep S-glide from hoverStart -> hoverEnd so the bird NEVER parks in one spot!
+        const ease = pNorm * pNorm * (3 - 2 * pNorm);
+        const curNdcX = THREE.MathUtils.lerp(agent.hoverNdcX, agent.hoverEndNdcX, ease);
+        const curNdcY =
+          THREE.MathUtils.lerp(agent.hoverNdcY, agent.hoverEndNdcY, ease) +
+          Math.sin(pNorm * Math.PI) * 0.04;
+
+        this.getScreenHoverWorldPos(curNdcX, curNdcY, camera, this.tmpPos);
+        this.tmpPos.y += Math.sin(elapsed * 10 + agent.id) * 0.02;
+        root.position.lerp(this.tmpPos, 0.26);
+
+        // Turn naturally along glide + glance toward user mid-pass
+        const toCamX = camera.position.x - root.position.x;
+        const toCamZ = camera.position.z - root.position.z;
+        const faceCamYaw = Math.atan2(toCamX, toCamZ);
+        const travelYawBias = (agent.hoverEndNdcX - agent.hoverNdcX) * 0.7;
+        root.rotation.y += (faceCamYaw + travelYawBias - root.rotation.y) * 0.22;
+        root.rotation.x += (0.14 - root.rotation.x) * 0.2;
+        root.rotation.z += ((agent.hoverNdcX - agent.hoverEndNdcX) * 0.35 - root.rotation.z) * 0.2;
+
+        // Brisk hummingbird-like wing beat + tucked feet + fanned tail
+        agent.wingPhase += dt * 54;
+        const hoverFlap = Math.sin(agent.wingPhase) * 0.74 + 0.12;
+        leftWingPivot.rotation.set(0.22, 0.1, hoverFlap);
+        rightWingPivot.rotation.set(0.22, -0.1, -hoverFlap);
+        legsGroup.rotation.x += (-0.95 - legsGroup.rotation.x) * 0.25;
+        tailPivot.rotation.x = 0.26 + Math.sin(elapsed * 14) * 0.06;
+
+        // Quick curious glance/head-cock at the user during the sweep
+        agent.headLookTimer -= dt;
+        if (agent.headLookTimer <= 0) {
+          agent.headTargetYaw = (Math.random() - 0.5) * 0.45;
+          agent.headTargetPitch = -0.1;
+          agent.headTargetRoll = (Math.random() > 0.5 ? 1 : -1) * 0.28;
+          agent.headLookTimer = 0.26 + Math.random() * 0.28;
+          if (Math.random() < 0.45) agent.chirpTimer = 0.26;
+        }
+        headPivot.rotation.y += (agent.headTargetYaw - headPivot.rotation.y) * 0.44;
+        headPivot.rotation.x += (agent.headTargetPitch - headPivot.rotation.x) * 0.4;
+        headPivot.rotation.z += (agent.headTargetRoll - headPivot.rotation.z) * 0.4;
+
+        if (agent.chirpTimer > 0) {
+          agent.chirpTimer = Math.max(0, agent.chirpTimer - dt);
+          beakPivot.rotation.x = Math.max(0, Math.sin(elapsed * 30)) * 0.34;
+        } else {
+          beakPivot.rotation.x += (0 - beakPivot.rotation.x) * 0.35;
+        }
+
+        if (agent.stateTimer >= agent.stateDuration) {
+          this.launchToFreeDestination(agent, camera, "screen_hover");
+        }
+        return;
+      }
+
+      // PERCHED BEHAVIOR
       setBirdOpacity(agent.mesh, 1);
       agent.stateTimer += dt;
 
-      // Keep anchored cleanly to the screen-locked lower-right branch when perched on it
+      // Keep anchored cleanly on moving perches (screen-locked foreground branch OR swaying tree wire!)
       if (agent.state === "perched_branch") {
-        const baseSpot = this.branchRig.worldPerchPoints[agent.perchSlotIndex];
-        root.position.copy(baseSpot);
-        // Face generally leftward toward the Christmas tree regardless of camera orbit angle
+        root.position.copy(this.branchRig.worldPerchPoints[agent.perchSlotIndex]);
         const camForwardYaw = Math.atan2(
           -camera.matrixWorld.elements[8],
           -camera.matrixWorld.elements[10]
         );
         agent.baseYaw = camForwardYaw - Math.PI * 0.45;
+      } else if (agent.state === "perched_tree") {
+        this.getWirePerchWorldPos(agent.perchSlotIndex, this.tmpPos);
+        root.position.copy(this.tmpPos);
       }
 
-      // Smoothly level body & fold wings neatly against sides
+      // Smoothly level root orientation
       root.rotation.x += (0 - root.rotation.x) * 0.18;
       root.rotation.z += (0 - root.rotation.z) * 0.18;
       root.rotation.y += (agent.baseYaw - root.rotation.y) * 0.12;
 
-      leftWingPivot.rotation.x += (0.14 - leftWingPivot.rotation.x) * 0.24;
-      leftWingPivot.rotation.y += (-0.32 - leftWingPivot.rotation.y) * 0.24;
-      leftWingPivot.rotation.z += (-1.22 - leftWingPivot.rotation.z) * 0.24;
+      // Happy wing-flutter (on cursor hover / tap) or cozy feather fluff-shake vs neat folded wings
+      if (agent.happyFlutterTimer > 0) {
+        agent.happyFlutterTimer = Math.max(0, agent.happyFlutterTimer - dt);
+        const flutter = Math.sin(elapsed * 38 + agent.id) * 0.36;
+        leftWingPivot.rotation.set(0.24, -0.18, -0.58 + flutter);
+        rightWingPivot.rotation.set(0.24, 0.18, 0.58 - flutter);
+      } else if (agent.fluffTimer > 0) {
+        agent.fluffTimer = Math.max(0, agent.fluffTimer - dt);
+        const shake = Math.sin(elapsed * 46) * 0.14;
+        leftWingPivot.rotation.set(0.18, -0.22, -0.82 + shake);
+        rightWingPivot.rotation.set(0.18, 0.22, 0.82 + shake);
+        bodyGroup.rotation.z = Math.sin(elapsed * 44) * 0.16;
+      } else {
+        bodyGroup.rotation.z += (0 - bodyGroup.rotation.z) * 0.22;
+        leftWingPivot.rotation.x += (0.14 - leftWingPivot.rotation.x) * 0.24;
+        leftWingPivot.rotation.y += (-0.32 - leftWingPivot.rotation.y) * 0.24;
+        leftWingPivot.rotation.z += (-1.22 - leftWingPivot.rotation.z) * 0.24;
 
-      rightWingPivot.rotation.x += (0.14 - rightWingPivot.rotation.x) * 0.24;
-      rightWingPivot.rotation.y += (0.32 - rightWingPivot.rotation.y) * 0.24;
-      rightWingPivot.rotation.z += (1.22 - rightWingPivot.rotation.z) * 0.24;
+        rightWingPivot.rotation.x += (0.14 - rightWingPivot.rotation.x) * 0.24;
+        rightWingPivot.rotation.y += (0.32 - rightWingPivot.rotation.y) * 0.24;
+        rightWingPivot.rotation.z += (1.22 - rightWingPivot.rotation.z) * 0.24;
+      }
 
       legsGroup.rotation.x += (0 - legsGroup.rotation.x) * 0.25;
 
-      // Snappy, curious avian head-look physics (quick turn -> hold -> tilt)
+      // Interactive cursor-curiosity + social neighbor glance + snappy avian head-look physics
+      let lookOverrideYaw: number | null = null;
+      let lookOverridePitch: number | null = null;
+      let lookOverrideRoll: number | null = null;
+
+      if (this.cursorNdcX !== null && this.cursorNdcY !== null) {
+        this.tmpProjected.copy(root.position).project(camera);
+        if (this.tmpProjected.z < 1) {
+          const dxNdc = this.cursorNdcX - this.tmpProjected.x;
+          const dyNdc = this.cursorNdcY - this.tmpProjected.y;
+          const screenDist = Math.hypot(dxNdc, dyNdc);
+          if (screenDist < 0.55) {
+            lookOverrideYaw = THREE.MathUtils.clamp(-dxNdc * 1.6, -0.85, 0.85);
+            lookOverridePitch = THREE.MathUtils.clamp(-dyNdc * 0.85, -0.4, 0.4);
+            lookOverrideRoll = THREE.MathUtils.clamp(dxNdc * 0.55, -0.28, 0.28);
+          }
+        }
+      }
+
       agent.headLookTimer -= dt;
       if (agent.headLookTimer <= 0) {
-        agent.headTargetYaw = (Math.random() - 0.5) * 1.45;
-        agent.headTargetPitch = (Math.random() - 0.45) * 0.42;
-        agent.headTargetRoll = (Math.random() - 0.5) * 0.34;
-        agent.headLookTimer = 0.45 + Math.random() * 1.15;
+        // Occasionally look curiously toward a nearby neighbor bird & chirp!
+        const nearbyFriend = this.agents.find(
+          (o) =>
+            o.id !== agent.id &&
+            !this.isFlying(o.state) &&
+            o.state !== "offscreen_wait" &&
+            o.mesh.root.position.distanceToSquared(root.position) < 1.25
+        );
+        if (nearbyFriend && Math.random() < 0.45) {
+          const toFriendYaw =
+            Math.atan2(
+              nearbyFriend.mesh.root.position.x - root.position.x,
+              nearbyFriend.mesh.root.position.z - root.position.z
+            ) - root.rotation.y;
+          agent.headTargetYaw = THREE.MathUtils.clamp(
+            Math.atan2(Math.sin(toFriendYaw), Math.cos(toFriendYaw)),
+            -1.05,
+            1.05
+          );
+          agent.headTargetPitch = -0.14;
+          agent.headTargetRoll = (Math.random() - 0.5) * 0.26;
+          if (Math.random() < 0.5) {
+            agent.chirpTimer = 0.35;
+          }
+        } else {
+          agent.headTargetYaw = (Math.random() - 0.5) * 1.45;
+          agent.headTargetPitch = (Math.random() - 0.45) * 0.42;
+          agent.headTargetRoll = (Math.random() - 0.5) * 0.36;
+          if (Math.random() < 0.14 && agent.fluffTimer <= 0) {
+            agent.fluffTimer = 0.42;
+          }
+        }
+        agent.headLookTimer = 0.45 + Math.random() * 1.1;
       }
-      // Fast snappy head rotation like a real songbird
-      headPivot.rotation.y += (agent.headTargetYaw - headPivot.rotation.y) * 0.36;
-      headPivot.rotation.x += (agent.headTargetPitch - headPivot.rotation.x) * 0.34;
-      headPivot.rotation.z += (agent.headTargetRoll - headPivot.rotation.z) * 0.32;
 
-      // Occasional playful little hop in place while perched
+      const targetYaw = lookOverrideYaw ?? agent.headTargetYaw;
+      const targetPitch =
+        (lookOverridePitch ?? agent.headTargetPitch) -
+        (agent.chirpTimer > 0 ? 0.18 : 0);
+      const targetRoll = lookOverrideRoll ?? agent.headTargetRoll;
+
+      headPivot.rotation.y += (targetYaw - headPivot.rotation.y) * 0.36;
+      headPivot.rotation.x += (targetPitch - headPivot.rotation.x) * 0.34;
+      headPivot.rotation.z += (targetRoll - headPivot.rotation.z) * 0.32;
+
+      // Cute mandible chirp motion
+      if (agent.chirpTimer > 0) {
+        agent.chirpTimer = Math.max(0, agent.chirpTimer - dt);
+        const tweet = Math.max(0, Math.sin(elapsed * 28 + agent.id * 1.7));
+        beakPivot.rotation.x = tweet * 0.32;
+      } else {
+        beakPivot.rotation.x += (0 - beakPivot.rotation.x) * 0.35;
+      }
+
+      // Playful little hop in place (with mini twig-hop or snow-step!)
       agent.hopTimer -= dt;
       if (agent.hopTimer <= 0 && agent.hopProgress >= 1) {
         agent.hopProgress = 0;
-        agent.hopTimer = 2.4 + Math.random() * 3.0;
+        agent.hopTimer = 2.0 + Math.random() * 2.6;
         agent.baseYaw += (Math.random() - 0.5) * 0.65;
-        agent.tailFlick = 0.65;
+        agent.tailFlick = 0.72;
       }
-      // Gentle alive breathing + foraging snow peck when on the snow floor
+
       if (agent.hopProgress < 1) {
-        agent.hopProgress = Math.min(agent.hopProgress + dt * 4.8, 1);
+        agent.hopProgress = Math.min(agent.hopProgress + dt * 5.0, 1);
         bodyGroup.position.y = Math.sin(agent.hopProgress * Math.PI) * 0.075;
       } else {
         bodyGroup.position.y = Math.sin(elapsed * 4.2 + agent.id) * 0.004;
@@ -1321,188 +2150,136 @@ export class WinterBirdFlock {
       if (agent.state === "perched_snow") {
         agent.peckTimer -= dt;
         if (agent.peckTimer <= 0) {
-          agent.peckTimer = 0.9 + Math.random() * 1.4;
+          agent.peckTimer = 0.85 + Math.random() * 1.2;
           agent.hopProgress = 0;
           agent.baseYaw += (Math.random() - 0.5) * 1.1;
         }
-        // Quick curious pecking tilt toward the snow near gifts
         const peckDip =
-          agent.peckTimer < 0.25 ? Math.sin((agent.peckTimer / 0.25) * Math.PI) * 0.55 : 0;
+          agent.peckTimer < 0.24 ? Math.sin((agent.peckTimer / 0.24) * Math.PI) * 0.52 : 0;
         bodyGroup.rotation.x = peckDip;
       } else {
         bodyGroup.rotation.x += (0 - bodyGroup.rotation.x) * 0.2;
       }
 
-      // Tail balance flick right after landing or hopping
+      // Tail balance flick & happy wag
       agent.tailFlick = Math.max(0, agent.tailFlick - dt * 2.2);
       tailPivot.rotation.x =
         0.1 +
         Math.sin(elapsed * 3.2 + agent.id) * 0.05 +
-        Math.sin(agent.tailFlick * Math.PI * 2) * agent.tailFlick * 0.28;
+        Math.sin(agent.tailFlick * Math.PI * 2) * agent.tailFlick * 0.28 +
+        (agent.happyFlutterTimer > 0 ? Math.sin(elapsed * 22) * 0.16 : 0);
 
-      // Decide next destination when perch duration completes
+      // Decide next route when perch duration completes (brisk multi-spot touring, cute screen peeks & ground balance)
       if (agent.stateTimer >= agent.stateDuration) {
+        const allowOffscreen = this.countOffscreenOrLeaving(agent.id) === 0;
+
         if (agent.state === "perched_branch") {
-          this.branchVelZ -= 0.14;
-          const roll = Math.random();
-          if (roll < 0.55) {
-            const otherBirdTreeSlot = this.agents.find(
-              (a) => a.id !== agent.id && a.state === "perched_tree"
-            )?.perchSlotIndex;
-            let treeSlot = Math.floor(Math.random() * this.wirePerchSlots.length);
-            if (treeSlot === otherBirdTreeSlot) {
-              treeSlot = (treeSlot + 1) % this.wirePerchSlots.length;
-            }
-            agent.perchSlotIndex = treeSlot;
-            this.startFlight(
-              agent,
-              "flying_to_tree",
-              this.wirePerchSlots[treeSlot],
-              0.85
+          if (agent.branchHopsLeft > 0) {
+            const altTwig = this.findFreeBranchSlot(
+              agent.id,
+              agent.recentBranchSlots,
+              agent.perchSlotIndex
             );
-          } else if (roll < 0.82) {
-            const floorSlot = agent.id % this.floorBranchRig.perchPoints.length;
-            agent.perchSlotIndex = floorSlot;
-            this.startFlight(
-              agent,
-              "flying_to_floor_branch",
-              this.floorBranchRig.perchPoints[floorSlot],
-              0.8
-            );
-          } else {
-            this.startFlight(
-              agent,
-              "flying_away",
-              this.getFarOffscreenPoint(agent.id + Math.floor(elapsed), camera),
-              1.1
-            );
-          }
-        } else if (agent.state === "perched_floor_branch") {
-          const roll = Math.random();
-          if (roll < 0.52) {
-            const treeSlot = Math.floor(Math.random() * this.wirePerchSlots.length);
-            agent.perchSlotIndex = treeSlot;
-            this.startFlight(
-              agent,
-              "flying_to_tree",
-              this.wirePerchSlots[treeSlot],
-              0.9
-            );
-          } else if (roll < 0.78) {
-            const branchSlot = agent.id % this.branchRig.worldPerchPoints.length;
-            agent.perchSlotIndex = branchSlot;
-            this.startFlight(
-              agent,
-              "flying_to_branch",
-              this.branchRig.worldPerchPoints[branchSlot],
-              0.85
-            );
-          } else {
-            this.startFlight(
-              agent,
-              "flying_away",
-              this.getFarOffscreenPoint(agent.id + Math.floor(elapsed) + 2, camera),
-              1.2
-            );
-          }
-        } else if (agent.state === "perched_snow") {
-          const roll = Math.random();
-          if (roll < 0.5) {
-            const topMin = Math.max(0, this.wirePerchSlots.length - 4);
-            const treeSlot =
-              topMin + Math.floor(Math.random() * (this.wirePerchSlots.length - topMin));
-            agent.perchSlotIndex = treeSlot;
-            this.startFlight(
-              agent,
-              "flying_to_tree",
-              this.wirePerchSlots[treeSlot],
-              1.15
-            );
-          } else if (roll < 0.82) {
-            const branchSlot = agent.id % this.branchRig.worldPerchPoints.length;
-            agent.perchSlotIndex = branchSlot;
-            this.startFlight(
-              agent,
-              "flying_to_branch",
-              this.branchRig.worldPerchPoints[branchSlot],
-              0.9
-            );
-          } else {
-            this.startFlight(
-              agent,
-              "flying_away",
-              this.getFarOffscreenPoint(agent.id + Math.floor(elapsed) + 1, camera),
-              1.25
-            );
-          }
-        } else if (agent.state === "perched_tree") {
-          if (agent.style === "swooper") {
-            const roll = Math.random();
-            if (roll < 0.45) {
-              const snowSlot = Math.floor(Math.random() * SNOW_FORAGE_SLOTS.length);
-              agent.perchSlotIndex = snowSlot;
-              this.startFlight(
-                agent,
-                "flying_to_snow",
-                SNOW_FORAGE_SLOTS[snowSlot],
-                1.05
-              );
-            } else if (roll < 0.78) {
-              const branchSlot = agent.id % this.branchRig.worldPerchPoints.length;
-              agent.perchSlotIndex = branchSlot;
+            if (altTwig !== null) {
+              agent.branchHopsLeft -= 1;
+              agent.perchSlotIndex = altTwig;
+              this.recordRecentSlot(agent.recentBranchSlots, altTwig, 2);
+              this.branchVelZ -= 0.12;
               this.startFlight(
                 agent,
                 "flying_to_branch",
-                this.branchRig.worldPerchPoints[branchSlot],
-                0.95
+                this.branchRig.worldPerchPoints[altTwig],
+                "quick_hop"
               );
-            } else {
-              this.startFlight(
-                agent,
-                "flying_away",
-                this.getFarOffscreenPoint(agent.id + Math.floor(elapsed), camera),
-                1.35
-              );
+              return;
             }
-            return;
           }
-          const roll = Math.random();
-          if (roll < 0.34) {
-            const branchSlot = agent.id % this.branchRig.worldPerchPoints.length;
-            agent.perchSlotIndex = branchSlot;
-            this.startFlight(
-              agent,
-              "flying_to_branch",
-              this.branchRig.worldPerchPoints[branchSlot],
-              0.75
-            );
-          } else if (roll < 0.58) {
-            const floorSlot = agent.id % this.floorBranchRig.perchPoints.length;
-            agent.perchSlotIndex = floorSlot;
-            this.startFlight(
-              agent,
-              "flying_to_floor_branch",
-              this.floorBranchRig.perchPoints[floorSlot],
-              0.7
-            );
-          } else if (roll < 0.74) {
-            const nextSlot = (agent.perchSlotIndex + 2) % this.wirePerchSlots.length;
-            agent.perchSlotIndex = nextSlot;
-            this.startFlight(
-              agent,
-              "flying_to_tree",
-              this.wirePerchSlots[nextSlot],
-              0.55,
-              0.9
-            );
-          } else {
+          this.branchVelZ -= 0.14;
+          if (allowOffscreen && Math.random() < 0.12) {
             this.startFlight(
               agent,
               "flying_away",
               this.getFarOffscreenPoint(agent.id + Math.floor(elapsed), camera),
-              1.2
+              "wide_swoop"
             );
+            return;
           }
+          this.launchToFreeDestination(agent, camera, "branch");
+        } else if (agent.state === "perched_floor_branch") {
+          if (Math.random() < 0.35) {
+            const altLog = this.findFreeFloorSlot(
+              agent.id,
+              agent.recentFloorSlots,
+              agent.perchSlotIndex
+            );
+            if (altLog !== null) {
+              agent.perchSlotIndex = altLog;
+              this.recordRecentSlot(agent.recentFloorSlots, altLog, 2);
+              this.startFlight(
+                agent,
+                "flying_to_floor_branch",
+                this.floorBranchRig.perchPoints[altLog],
+                "quick_hop"
+              );
+              return;
+            }
+          }
+          this.launchToFreeDestination(agent, camera, "floor_branch");
+        } else if (agent.state === "perched_snow") {
+          if (agent.miniHopsLeft > 0) {
+            const nextSnow = this.findFreeSnowSlot(
+              agent.id,
+              root.position,
+              agent.recentSnowSlots,
+              agent.perchSlotIndex
+            );
+            if (nextSnow !== null) {
+              agent.miniHopsLeft -= 1;
+              agent.perchSlotIndex = nextSnow;
+              this.recordRecentSlot(agent.recentSnowSlots, nextSnow, 3);
+              this.startFlight(
+                agent,
+                "flying_to_snow",
+                this.snowForageSlots[nextSnow],
+                "quick_hop"
+              );
+              return;
+            }
+          }
+          this.launchToFreeDestination(agent, camera, "snow");
+        } else if (agent.state === "perched_tree") {
+          // Hop swiftly across 2-3 different visible spots on the tree before moving elsewhere!
+          if (agent.treeHopsLeft > 0) {
+            const altTree = this.findFreeTreeSlot(
+              agent.id,
+              camera,
+              false,
+              agent.recentTreeSlots,
+              agent.perchSlotIndex
+            );
+            if (altTree !== null) {
+              agent.treeHopsLeft -= 1;
+              agent.perchSlotIndex = altTree;
+              this.recordRecentSlot(agent.recentTreeSlots, altTree, 4);
+              this.startFlight(
+                agent,
+                "flying_to_tree",
+                this.getWirePerchWorldPos(altTree, new THREE.Vector3()),
+                "quick_hop"
+              );
+              return;
+            }
+          }
+          if (allowOffscreen && Math.random() < 0.14) {
+            this.startFlight(
+              agent,
+              "flying_away",
+              this.getFarOffscreenPoint(agent.id + Math.floor(elapsed), camera),
+              "wide_swoop"
+            );
+            return;
+          }
+          this.launchToFreeDestination(agent, camera, "tree");
         }
       }
     });
