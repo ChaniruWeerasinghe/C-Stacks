@@ -18,6 +18,14 @@ export const metadata: Metadata = {
       "Write a secret holiday card, wrap a custom 3D gift box, and seal it until December 25. Built by C-Stacks.",
     url: "https://cstacks.app/tree",
     siteName: "Everpine by C-Stacks",
+    images: [
+      {
+        url: "https://cstacks.app/tree-preview.jpg",
+        width: 1200,
+        height: 630,
+        alt: "Everpine — Send a wrapped 3D holiday gift",
+      },
+    ],
     type: "website",
   },
   twitter: {
@@ -25,6 +33,7 @@ export const metadata: Metadata = {
     title: "Send a wrapped gift to my Everpine tree",
     description:
       "Write a secret holiday card, wrap a custom 3D gift box, and seal it until December 25.",
+    images: ["https://cstacks.app/tree-preview.jpg"],
   },
 };
 

@@ -1161,8 +1161,15 @@ export const ChristmasTreeScene = forwardRef<
 
     const width = Math.max(container.clientWidth, 320);
     const height = Math.max(container.clientHeight, 320);
+    const isMobile = width < 768;
+    const nav = typeof navigator !== "undefined" ? (navigator as Navigator & { deviceMemory?: number }) : undefined;
+    const isLowEnd =
+      isMobile &&
+      ((nav?.hardwareConcurrency !== undefined && nav.hardwareConcurrency <= 4) ||
+        (nav?.deviceMemory !== undefined && nav.deviceMemory <= 4));
 
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2.5));
+    const maxDpr = isLowEnd ? 1.25 : isMobile ? 1.5 : 2.0;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
     renderer.setSize(width, height);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -1176,7 +1183,6 @@ export const ChristmasTreeScene = forwardRef<
     const scene = new THREE.Scene();
     sceneRef.current = scene;
 
-    const isMobile = width < 768;
     const aspect = width / height;
     const initialZ =
       aspect < 1 ? Math.min(15.2, 8.8 / Math.max(aspect, 0.58)) : 8.8;
@@ -1226,8 +1232,9 @@ export const ChristmasTreeScene = forwardRef<
     const keyLight = new THREE.DirectionalLight("#FFF5E4", 1.35);
     keyLight.position.set(4.5, 7.2, 5.2);
     keyLight.castShadow = true;
-    keyLight.shadow.mapSize.width = isMobile ? 1024 : 2048;
-    keyLight.shadow.mapSize.height = isMobile ? 1024 : 2048;
+    const shadowSize = isLowEnd ? 512 : isMobile ? 1024 : 2048;
+    keyLight.shadow.mapSize.width = shadowSize;
+    keyLight.shadow.mapSize.height = shadowSize;
     keyLight.shadow.camera.near = 0.5;
     keyLight.shadow.camera.far = 24;
     // Expanded shadow frustum so the tree, star, and wire shadows NEVER get cut off!
@@ -1323,13 +1330,13 @@ export const ChristmasTreeScene = forwardRef<
       }
       // Full-screen canvas spans 100% height on mobile too, so lift the tree slightly above the docked bottom card
       // (positive yOffset in setViewOffset shifts the rendered scene UP away from the card while keeping full snow behind it)
-      const mobileLift = layoutOffsetRef.current === "right-panel" ? 0.16 : 0.135;
+      const mobileLift = layoutOffsetRef.current === "right-panel" ? 0.16 : 0.165;
       camera.setViewOffset(w, h, 0, h * mobileLift, w, h);
     };
     applyViewOffset(width, height);
 
     // Sky Snowfall — 2 lush wind-driven layers spanning the entire wide viewport edge-to-edge
-    const skyFineCount = isMobile ? 200 : 390;
+    const skyFineCount = isLowEnd ? 110 : isMobile ? 160 : 390;
     const skyFinePos = new Float32Array(skyFineCount * 3);
     const skyFineSpeed = new Float32Array(skyFineCount);
     const skyFinePhase = new Float32Array(skyFineCount);
@@ -1354,7 +1361,7 @@ export const ChristmasTreeScene = forwardRef<
     const skyFineSnow = new THREE.Points(skyFineGeo, skyFineMat);
     scene.add(skyFineSnow);
 
-    const skyFluffyCount = isMobile ? 100 : 195;
+    const skyFluffyCount = isLowEnd ? 55 : isMobile ? 80 : 195;
     const skyFluffyPos = new Float32Array(skyFluffyCount * 3);
     const skyFluffySpeed = new Float32Array(skyFluffyCount);
     const skyFluffyPhase = new Float32Array(skyFluffyCount);
@@ -2127,7 +2134,7 @@ export const ChristmasTreeScene = forwardRef<
         camera.clearViewOffset();
       }
     } else {
-      const mobileLift = layoutOffset === "right-panel" ? 0.16 : 0.135;
+      const mobileLift = layoutOffset === "right-panel" ? 0.16 : 0.165;
       camera.setViewOffset(w, h, 0, h * mobileLift, w, h);
     }
     camera.updateProjectionMatrix();
@@ -2324,7 +2331,8 @@ export const ChristmasTreeScene = forwardRef<
   return (
     <div
       ref={containerRef}
-      className="w-full h-full relative select-none touch-none"
+      style={{ transform: "translateZ(0)" }}
+      className="w-full h-full relative select-none touch-none will-change-transform"
       aria-label="Interactive 3D Christmas Tree"
     />
   );
