@@ -907,8 +907,8 @@ export class WinterBirdFlock {
     const hHalf = vHalf * camera.aspect;
 
     this.tmpCamOffset.set(
-      isPortrait ? hHalf * 0.92 : hHalf * 0.94,
-      isPortrait ? -vHalf * 0.16 : -vHalf * 0.66,
+      isPortrait ? hHalf * 1.12 : hHalf * 0.94,
+      isPortrait ? -vHalf * 0.44 : -vHalf * 0.66,
       -distFromCam
     );
     this.tmpCamOffset.applyMatrix4(camera.matrixWorld);

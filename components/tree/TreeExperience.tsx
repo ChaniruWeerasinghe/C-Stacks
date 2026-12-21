@@ -139,6 +139,18 @@ export function TreeExperience() {
     };
   }, []);
 
+  // Prevent C-Stacks main home background (/bg.png) from peeking through on mobile overscroll
+  useEffect(() => {
+    const prevBgImage = document.body.style.backgroundImage;
+    const prevBgColor = document.body.style.backgroundColor;
+    document.body.style.backgroundImage = "none";
+    document.body.style.backgroundColor = isDarkMode ? "#0F1813" : "#F5F1EA";
+    return () => {
+      document.body.style.backgroundImage = prevBgImage;
+      document.body.style.backgroundColor = prevBgColor;
+    };
+  }, [isDarkMode]);
+
   // Load tree whenever ?t=<id> changes
   useEffect(() => {
     let cancelled = false;
@@ -416,8 +428,14 @@ export function TreeExperience() {
   return (
     <div
       style={canvasStyle}
-      className={`min-h-dvh w-full relative overflow-x-hidden overflow-y-auto md:overflow-hidden transition-colors duration-500 ${primaryText}`}
+      className={`min-h-dvh w-full relative overflow-x-hidden overflow-y-auto md:overflow-hidden overscroll-y-none transition-colors duration-500 ${primaryText}`}
     >
+      {/* Solid fixed winter backdrop so body /bg.png never bleeds through on mobile overscroll */}
+      <div
+        aria-hidden="true"
+        style={canvasStyle}
+        className="fixed inset-0 -z-10 pointer-events-none"
+      />
       {/* Top Editorial Navigation */}
       <header className="fixed top-0 inset-x-0 z-20 px-4 sm:px-8 py-3.5 sm:py-4 flex items-center justify-between gap-2 pointer-events-none">
         <div className="flex flex-col items-start sm:flex-row sm:items-center gap-0.5 sm:gap-3 pointer-events-auto shrink-0">
