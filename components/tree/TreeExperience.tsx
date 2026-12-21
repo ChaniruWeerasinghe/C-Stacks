@@ -279,9 +279,50 @@ export function TreeExperience() {
     }
   };
 
+  const handleStartOwnTree = useCallback(() => {
+    setTree(null);
+    setTreeNotFound(false);
+    setIsLoadingTree(false);
+    setIsGiftDrawerOpen(false);
+    setSelectedGift(null);
+    setOwnerPreviewUnwrap(false);
+    setIsOwner(false);
+    setOwnerTokenValue(null);
+    setIsShareOpen(false);
+    setToastMessage(null);
+    setToastAction(null);
+    try {
+      router.push("/tree");
+      // Fallback for static exports / in-app WebViews where client-side RSC route changes can stall
+      window.setTimeout(() => {
+        if (typeof window !== "undefined" && window.location.search.includes("t=")) {
+          window.location.assign("/tree");
+        }
+      }, 180);
+    } catch {
+      if (typeof window !== "undefined") {
+        window.location.assign("/tree");
+      }
+    }
+  }, [router]);
+
   const handleOpenDemo = () => {
     const sample = createSampleDemoTree();
-    router.push(`/tree?t=${sample.id}`);
+    try {
+      router.push(`/tree?t=${sample.id}`);
+      window.setTimeout(() => {
+        if (
+          typeof window !== "undefined" &&
+          !window.location.search.includes(sample.id)
+        ) {
+          window.location.assign(`/tree?t=${encodeURIComponent(sample.id)}`);
+        }
+      }, 180);
+    } catch {
+      if (typeof window !== "undefined") {
+        window.location.assign(`/tree?t=${encodeURIComponent(sample.id)}`);
+      }
+    }
   };
 
   const handlePlaceGift = async (payload: {
@@ -311,11 +352,7 @@ export function TreeExperience() {
         `Gift sent to ${tree.ownerName}!`,
         {
           label: "Start yours",
-          onClick: () => {
-            setToastMessage(null);
-            setToastAction(null);
-            router.push("/tree");
-          },
+          onClick: handleStartOwnTree,
         },
         6200
       );
@@ -439,13 +476,16 @@ export function TreeExperience() {
       {/* Top Editorial Navigation */}
       <header className="fixed top-0 inset-x-0 z-20 px-4 sm:px-8 py-3.5 sm:py-4 flex items-center justify-between gap-2 pointer-events-none">
         <div className="flex flex-col items-start sm:flex-row sm:items-center gap-0.5 sm:gap-3 pointer-events-auto shrink-0">
-          <button
-            type="button"
-            onClick={() => router.push("/tree")}
-            className="font-serif italic text-[23px] sm:text-[28px] tracking-tight leading-none cursor-pointer hover:opacity-80 transition-opacity"
+          <a
+            href="/tree"
+            onClick={(e) => {
+              e.preventDefault();
+              handleStartOwnTree();
+            }}
+            className="font-serif italic text-[23px] sm:text-[28px] tracking-tight leading-none cursor-pointer hover:opacity-80 transition-opacity touch-manipulation"
           >
             Everpine
-          </button>
+          </a>
           <span
             className={`hidden sm:inline-block h-4 w-px ${
               isDarkMode ? "bg-[#2E4236]" : "bg-[#D5C6B0]"
@@ -556,13 +596,16 @@ export function TreeExperience() {
                   another device in local preview mode.
                 </p>
                 <div className="flex flex-wrap gap-2.5 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => router.push("/tree")}
-                    className="py-2.5 px-5 rounded-full bg-[#244727] hover:bg-[#1C381F] text-[#FAF7F2] text-sm font-medium cursor-pointer"
+                  <a
+                    href="/tree"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      handleStartOwnTree();
+                    }}
+                    className="inline-flex items-center justify-center py-2.5 px-5 rounded-full bg-[#244727] hover:bg-[#1C381F] text-[#FAF7F2] text-sm font-medium cursor-pointer touch-manipulation"
                   >
                     Plant your own tree
-                  </button>
+                  </a>
                   <button
                     type="button"
                     onClick={handleOpenDemo}
@@ -579,7 +622,7 @@ export function TreeExperience() {
             ) : tree ? (
               /* VIEWING A SHARED TREE */
               <div
-                className={`w-full rounded-t-[28px] md:rounded-none border-t border-x md:border-0 px-5 pt-4 pb-7 md:p-0 backdrop-blur-md md:backdrop-blur-none shadow-xl md:shadow-none md:!bg-transparent ${surfaceCard}`}
+                className={`w-full rounded-t-[28px] md:rounded-none border-t border-x md:border-0 px-5 pt-4 pb-[max(1.75rem,env(safe-area-inset-bottom))] md:p-0 backdrop-blur-md md:backdrop-blur-none shadow-xl md:shadow-none md:!bg-transparent ${surfaceCard}`}
               >
                 {/* Mobile sheet grab handle */}
                 <div
@@ -617,6 +660,11 @@ export function TreeExperience() {
                   </p>
                   {tree.gifts.length > 0 && (
                     <p className={`text-[11px] pt-0.5 ${mutedText}`}>
+                      {tree.gifts.length > 10 && (
+                        <span className="md:hidden">
+                          Showing latest 10 boxes on mobile ·{" "}
+                        </span>
+                      )}
                       Tap any box to peek at its tag.
                     </p>
                   )}
@@ -650,14 +698,17 @@ export function TreeExperience() {
                   </button>
                 </div>
 
-                <div className="mt-4 flex items-center gap-4">
-                  <button
-                    type="button"
-                    onClick={() => router.push("/tree")}
-                    className="text-sm font-medium underline underline-offset-4 opacity-85 hover:opacity-100 cursor-pointer"
+                <div className="mt-4 flex flex-wrap items-center gap-4">
+                  <a
+                    href="/tree"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      handleStartOwnTree();
+                    }}
+                    className="inline-flex items-center min-h-[36px] py-1.5 pr-2 -my-1.5 text-sm font-medium underline underline-offset-4 opacity-90 hover:opacity-100 cursor-pointer touch-manipulation"
                   >
                     Start your tree
-                  </button>
+                  </a>
 
                   {isOwner && !countdown.isUnlocked && tree.gifts.length > 0 && (
                     <button

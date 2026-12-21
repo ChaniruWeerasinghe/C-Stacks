@@ -937,45 +937,181 @@ function buildSculptedSnowFloor(): THREE.BufferGeometry {
   return geo;
 }
 
-// Precompute 40 clean gift slots inside the snow plinth that never collide with the heavy floor log at (-1.38, 0.88)
-const GIFT_SLOT_CACHE: { x: number; z: number; rotY: number }[] = (() => {
-  const slots: { x: number; z: number; rotY: number }[] = [];
-  const rings = [
-    { count: 10, baseRadius: 0.94, jitter: 0.1, offset: 0.35 },
-    { count: 16, baseRadius: 1.44, jitter: 0.12, offset: 0.15 },
-    { count: 20, baseRadius: 1.88, jitter: 0.1, offset: 0.25 },
-  ];
+// Intelligent, terrain-aware & collision-free gift placer for up to 20 boxes on PC / 10 on mobile
+const MAX_PC_VISIBLE_GIFTS = 20;
+const MAX_MOBILE_VISIBLE_GIFTS = 10;
 
-  for (const ring of rings) {
-    for (let i = 0; i < ring.count; i++) {
-      const angle = (i / ring.count) * Math.PI * 2 + ring.offset;
-      const radius = Math.min(2.08, ring.baseRadius + (i % 2) * ring.jitter);
-      const x = Math.cos(angle) * radius;
-      const z = Math.sin(angle) * radius;
-
-      // Skip slots that overlap the heavy fallen floor log & its gnarled fork around (-1.38, 0.88)
-      const dxLog = x - -1.35;
-      const dzLog = z - 0.82;
-      if (Math.hypot(dxLog * 0.82, dzLog * 1.15) < 0.86) {
-        continue;
-      }
-
-      slots.push({
-        x,
-        z,
-        rotY: -angle + Math.PI * 0.48 + (i % 3) * 0.14,
-      });
-    }
-  }
-  return slots;
-})();
-
-function getGiftSlotPosition(index: number): {
+interface PlacedGiftSlot {
   x: number;
   z: number;
   rotY: number;
-} {
-  return GIFT_SLOT_CACHE[index % GIFT_SLOT_CACHE.length];
+  baseY: number;
+  radius: number;
+}
+
+const LOG_COS = Math.cos(0.42);
+const LOG_SIN = Math.sin(0.42);
+
+function isOverlappingFallenLog(x: number, z: number, boxRadius: number): boolean {
+  const dx = x - -1.38;
+  const dz = z - 0.88;
+  // Transform into the floor log's local XZ frame (matching buildHeavyFloorBranch rotation.y = 0.42)
+  const lx = dx * LOG_COS - dz * LOG_SIN;
+  const lz = dx * LOG_SIN + dz * LOG_COS;
+  return (
+    lx >= -0.86 - boxRadius &&
+    lx <= 0.98 + boxRadius &&
+    lz >= -0.46 - boxRadius &&
+    lz <= 0.34 + boxRadius
+  );
+}
+
+function getGiftSnowSupport(
+  x: number,
+  z: number,
+  rotY: number,
+  shape: GiftDesign["shape"]
+): { baseY: number; slopeSpread: number } {
+  const { w, d } = getBoxDimensions(shape);
+  const hw = w * 0.48;
+  const hd = d * 0.48;
+  const cos = Math.cos(rotY);
+  const sin = Math.sin(rotY);
+
+  const offsets: [number, number][] = [
+    [0, 0],
+    [-hw, -hd],
+    [hw, -hd],
+    [-hw, hd],
+    [hw, hd],
+    [-hw, 0],
+    [hw, 0],
+    [0, -hd],
+    [0, hd],
+  ];
+
+  let minSnow = Infinity;
+  let maxSnow = -Infinity;
+  let sumSnow = 0;
+
+  for (const [lx, lz] of offsets) {
+    const wx = x + lx * cos + lz * sin;
+    const wz = z - lx * sin + lz * cos;
+    const h = getSnowHeightAt(wx, wz);
+    if (h < minSnow) minSnow = h;
+    if (h > maxSnow) maxSnow = h;
+    sumSnow += h;
+  }
+
+  const avgSnow = sumSnow / offsets.length;
+  // Anchor above the highest snow point under the rotated box footprint so no corner/side ever sinks
+  const baseY = Math.max(0.02, maxSnow - 0.004, avgSnow + 0.014);
+  return { baseY, slopeSpread: maxSnow - minSnow };
+}
+
+function computeIntelligentGiftPlacements(gifts: TreeGift[]): PlacedGiftSlot[] {
+  const placed: PlacedGiftSlot[] = [];
+
+  // Candidate rings well clear of the lowest pine tier overhang (~1.18-1.26m) and well inside the plinth rim (2.42m)
+  const candidateRings = [
+    { radius: 1.36, count: 24, angleOffset: 0.14 },
+    { radius: 1.66, count: 28, angleOffset: 0.06 },
+    { radius: 1.88, count: 32, angleOffset: 0.21 },
+  ];
+
+  // Build ordered angle sweeps starting from the camera-facing front (+Z => angle ~ PI/2) outward cleanly left & right
+  const rawCandidates: { x: number; z: number; angle: number; radius: number; ringIdx: number }[] = [];
+  candidateRings.forEach((ring, ringIdx) => {
+    for (let i = 0; i < ring.count; i++) {
+      const signedIdx = i % 2 === 0 ? i / 2 : -Math.ceil(i / 2);
+      const angle = Math.PI * 0.5 + (signedIdx / ring.count) * Math.PI * 2 + ring.angleOffset;
+      rawCandidates.push({
+        x: Math.cos(angle) * ring.radius,
+        z: Math.sin(angle) * ring.radius,
+        angle,
+        radius: ring.radius,
+        ringIdx,
+      });
+    }
+  });
+
+  gifts.forEach((gift, giftIdx) => {
+    const { w, h, d } = getBoxDimensions(gift.design.shape);
+    const boxRadius = Math.hypot(w, d) * 0.5;
+    // Tall/cube boxes sit slightly further from lowest boughs so needles never clip into the bow
+    const minTreeClearance = h >= 0.36 ? 1.34 : 1.24;
+    const maxRimRadius = 2.14 - boxRadius;
+
+    let bestSlot: PlacedGiftSlot | null = null;
+    let bestScore = Infinity;
+
+    for (const minGap of [0.09, 0.03, 0]) {
+      for (const cand of rawCandidates) {
+        if (cand.radius < minTreeClearance || cand.radius > maxRimRadius) continue;
+        if (isOverlappingFallenLog(cand.x, cand.z, boxRadius)) continue;
+
+        let collides = false;
+        let minNeighborGap = Infinity;
+        for (const prev of placed) {
+          const dist = Math.hypot(cand.x - prev.x, cand.z - prev.z);
+          const req = prev.radius + boxRadius + minGap;
+          if (dist < req) {
+            collides = true;
+            break;
+          }
+          if (dist - req < minNeighborGap) minNeighborGap = dist - req;
+        }
+        if (collides) continue;
+
+        const rotY = -cand.angle + Math.PI * 0.48 + ((giftIdx % 3) - 1) * 0.14;
+        const { baseY, slopeSpread } = getGiftSnowSupport(
+          cand.x,
+          cand.z,
+          rotY,
+          gift.design.shape
+        );
+
+        // Front-arc preference (-1..+1 -> 0 at front +Z, higher toward rear -Z) so initial gifts look framed nicely
+        const frontDist = Math.abs(Math.atan2(Math.sin(cand.angle - Math.PI * 0.5), Math.cos(cand.angle - Math.PI * 0.5)));
+        // Prefer inner ring earlier, gently push taller boxes outward so they never block smaller boxes behind
+        const heightRingPenalty =
+          h >= 0.46 && cand.ringIdx === 0 ? 0.55 : h <= 0.24 && cand.ringIdx === 2 ? 0.35 : 0;
+
+        const score =
+          cand.ringIdx * 0.72 +
+          frontDist * 0.48 +
+          slopeSpread * 9.5 +
+          heightRingPenalty -
+          Math.min(0.4, minNeighborGap) * 0.2;
+
+        if (score < bestScore) {
+          bestScore = score;
+          bestSlot = {
+            x: cand.x,
+            z: cand.z,
+            rotY,
+            baseY,
+            radius: boxRadius,
+          };
+        }
+      }
+      if (bestSlot) break;
+    }
+
+    if (!bestSlot) {
+      const fallbackAngle = Math.PI * 0.5 + giftIdx * 2.39996;
+      const fallbackR = Math.min(maxRimRadius, Math.max(minTreeClearance, 1.56));
+      const fx = Math.cos(fallbackAngle) * fallbackR;
+      const fz = Math.sin(fallbackAngle) * fallbackR;
+      const rotY = -fallbackAngle + Math.PI * 0.48;
+      const { baseY } = getGiftSnowSupport(fx, fz, rotY, gift.design.shape);
+      bestSlot = { x: fx, z: fz, rotY, baseY, radius: boxRadius };
+    }
+
+    placed.push(bestSlot);
+  });
+
+  return placed;
 }
 
 export const ChristmasTreeScene = forwardRef<
@@ -999,6 +1135,9 @@ export const ChristmasTreeScene = forwardRef<
 ) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [webglError, setWebglError] = useState<string | null>(null);
+  const [isMobileViewport, setIsMobileViewport] = useState(
+    () => typeof window !== "undefined" && window.innerWidth < 768
+  );
 
   // Keep latest callbacks/props accessible inside Three.js event handlers
   const onSelectGiftRef = useRef(onSelectGift);
@@ -1162,6 +1301,7 @@ export const ChristmasTreeScene = forwardRef<
     const width = Math.max(container.clientWidth, 320);
     const height = Math.max(container.clientHeight, 320);
     const isMobile = width < 768;
+    setIsMobileViewport(isMobile);
     const nav = typeof navigator !== "undefined" ? (navigator as Navigator & { deviceMemory?: number }) : undefined;
     const isLowEnd =
       isMobile &&
@@ -1539,6 +1679,34 @@ export const ChristmasTreeScene = forwardRef<
       return null;
     };
 
+    const getBirdIdFromPointer = (clientX: number, clientY: number): number | null => {
+      updatePointer(clientX, clientY);
+      const targets = birdFlock.agents.map((a) => a.mesh.root);
+      const hits = raycaster.intersectObjects(targets, true);
+      if (hits.length === 0) return null;
+
+      let obj: THREE.Object3D | null = hits[0].object;
+      while (obj) {
+        if (typeof obj.userData?.birdId === "number") {
+          return obj.userData.birdId as number;
+        }
+        obj = obj.parent;
+      }
+      return null;
+    };
+
+    const hitPerchBranchFromPointer = (clientX: number, clientY: number): boolean => {
+      updatePointer(clientX, clientY);
+      const hits = raycaster.intersectObjects(birdFlock.branchRig.group.children, true);
+      return hits.length > 0;
+    };
+
+    const hitFloorBranchFromPointer = (clientX: number, clientY: number): boolean => {
+      updatePointer(clientX, clientY);
+      const hits = raycaster.intersectObjects(birdFlock.floorBranchRig.group.children, true);
+      return hits.length > 0;
+    };
+
     const hitTreeFromPointer = (clientX: number, clientY: number): boolean => {
       if (!treeMountRef.current) return false;
       updatePointer(clientX, clientY);
@@ -1549,7 +1717,16 @@ export const ChristmasTreeScene = forwardRef<
     const handlePointerMove = (e: PointerEvent) => {
       const hitId = getGiftIdFromPointer(e.clientX, e.clientY);
       hoveredGiftIdRef.current = hitId;
-      renderer.domElement.style.cursor = hitId ? "pointer" : "grab";
+      if (hitId) {
+        renderer.domElement.style.cursor = "pointer";
+        return;
+      }
+      const hitBird = getBirdIdFromPointer(e.clientX, e.clientY);
+      if (hitBird !== null || hitPerchBranchFromPointer(e.clientX, e.clientY)) {
+        renderer.domElement.style.cursor = "pointer";
+        return;
+      }
+      renderer.domElement.style.cursor = "grab";
     };
 
     const handlePointerDown = (e: PointerEvent) => {
@@ -1568,7 +1745,28 @@ export const ChristmasTreeScene = forwardRef<
         if (found) onSelectGiftRef.current(found);
         return;
       }
-      // Tapping the tree triggers a playful wind-shake physics impulse + snow flurry + startles perched birds!
+      // 1. Direct tap/click on any bird -> playful takeoff snow puff + darts to a new spot!
+      const hitBird = getBirdIdFromPointer(e.clientX, e.clientY);
+      if (hitBird !== null) {
+        const origin = birdFlock.pokeBird(hitBird, camera);
+        if (origin) {
+          spawnFloorPuffAt(origin.x, origin.y, origin.z);
+        }
+        return;
+      }
+      // 2. Tap/click the lower-right perch branch -> spring bounce + hops perched birds or invites one in!
+      if (hitPerchBranchFromPointer(e.clientX, e.clientY)) {
+        const pt = birdFlock.tapPerchBranch();
+        spawnFloorPuffAt(pt.x, pt.y, pt.z);
+        return;
+      }
+      // 3. Tap/click the heavy fallen floor log -> puffs snow off the log!
+      if (hitFloorBranchFromPointer(e.clientX, e.clientY)) {
+        const pt = birdFlock.floorBranchRig.perchPoints[0];
+        spawnFloorPuffAt(pt.x, pt.y + 0.04, pt.z);
+        return;
+      }
+      // 4. Tapping the tree triggers a playful wind-shake physics impulse + snow flurry + startles perched birds!
       if (hitTreeFromPointer(e.clientX, e.clientY)) {
         treePhysicsRef.current.velZ += (Math.random() > 0.5 ? 1 : -1) * 0.24;
         treePhysicsRef.current.velX += (Math.random() - 0.5) * 0.16;
@@ -1586,6 +1784,7 @@ export const ChristmasTreeScene = forwardRef<
       if (!container) return;
       const w = Math.max(container.clientWidth, 280);
       const h = Math.max(container.clientHeight, 280);
+      setIsMobileViewport(w < 768);
       camera.aspect = w / h;
       applyViewOffset(w, h);
       camera.updateProjectionMatrix();
@@ -2198,10 +2397,18 @@ export const ChristmasTreeScene = forwardRef<
     }
     giftMeshMapRef.current.clear();
 
-    gifts.forEach((gift, index) => {
+    // Render max 10 boxes on mobile for smooth FPS, max 20 on PC to keep the snow plinth spacious
+    const maxVisible = isMobileViewport
+      ? MAX_MOBILE_VISIBLE_GIFTS
+      : MAX_PC_VISIBLE_GIFTS;
+    const visibleGifts =
+      gifts.length > maxVisible ? gifts.slice(-maxVisible) : gifts;
+    const placements = computeIntelligentGiftPlacements(visibleGifts);
+
+    visibleGifts.forEach((gift, index) => {
       const boxGroup = buildGiftBoxMesh(gift.design);
-      const slot = getGiftSlotPosition(index);
-      const giftBaseY = Math.max(0, getSnowHeightAt(slot.x, slot.z) - 0.012);
+      const slot = placements[index];
+      const giftBaseY = slot.baseY;
       const endPos = new THREE.Vector3(slot.x, giftBaseY, slot.z);
       const endQuat = new THREE.Quaternion().setFromEuler(
         new THREE.Euler(0, slot.rotY, 0)
@@ -2270,7 +2477,7 @@ export const ChristmasTreeScene = forwardRef<
         });
       }
     });
-  }, [gifts, newestGiftId]);
+  }, [gifts, newestGiftId, isMobileViewport]);
 
   // 5. Sync live camera-anchored preview gift box while user writes/wraps
   useEffect(() => {

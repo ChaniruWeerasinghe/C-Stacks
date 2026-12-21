@@ -12,7 +12,7 @@ const LOCAL_STORAGE_KEY = "cstacks_christmas_trees_v1";
 const OWNER_TOKENS_KEY = "cstacks_tree_owner_tokens_v1";
 const LAST_GIFT_SUBMIT_KEY = "cstacks_tree_last_gift_ms_v1";
 const GIFT_COOLDOWN_MS = 6000;
-const MAX_GIFTS_PER_TREE = 40;
+const MAX_GIFTS_PER_TREE = 20;
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, "") ?? "";
 const SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
@@ -270,7 +270,7 @@ export async function addGiftToTree(input: {
   const cleanTreeId = input.treeId.trim().toLowerCase();
 
   if ((input.currentGiftCount ?? 0) >= MAX_GIFTS_PER_TREE) {
-    throw new Error("This tree is already full of gifts (40 max)!");
+    throw new Error("This tree is already full of gifts (20 max)!");
   }
 
   // Gentle client-side cooldown against accidental double taps / spam

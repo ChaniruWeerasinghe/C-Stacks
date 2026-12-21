@@ -33,6 +33,17 @@ export const WINTER_ROBIN_FINCH: BirdPalette = {
   beak: "#332C26",
 };
 
+export const GOLDEN_CRESTED_FINCH: BirdPalette = {
+  crown: "#C89548",
+  back: "#B07F45",
+  breast: "#E6B94E",
+  belly: "#F6EFE0",
+  wing: "#3E3832",
+  wingAccent: "#F0CF6B",
+  mask: "#24201D",
+  beak: "#2D2926",
+};
+
 export interface ArticulatedBird {
   root: THREE.Group;
   bodyGroup: THREE.Group;
@@ -46,7 +57,8 @@ export interface ArticulatedBird {
 
 export function buildRealisticSongbird(
   palette: BirdPalette,
-  scale = 1
+  scale = 1,
+  hasCrest = false
 ): ArticulatedBird {
   const root = new THREE.Group();
   const bodyGroup = new THREE.Group();
@@ -133,6 +145,7 @@ export function buildRealisticSongbird(
   headPivot.position.set(0, 0.145, 0.064);
   bodyGroup.add(headPivot);
 
+  // Cranium
   const cranium = new THREE.Mesh(
     new THREE.SphereGeometry(0.048, 16, 14),
     matCrown
@@ -141,6 +154,18 @@ export function buildRealisticSongbird(
   cranium.position.set(0, 0.018, 0.008);
   cranium.castShadow = true;
   headPivot.add(cranium);
+
+  // Sleek swept crown crest for species like the Golden Crested Finch
+  if (hasCrest) {
+    const crest = new THREE.Mesh(
+      new THREE.ConeGeometry(0.018, 0.068, 7),
+      matCrown
+    );
+    crest.position.set(0, 0.064, -0.012);
+    crest.rotation.x = -0.68;
+    crest.castShadow = true;
+    headPivot.add(crest);
+  }
 
   // Soft pale cheek patches
   [-1, 1].forEach((side) => {
@@ -563,13 +588,13 @@ export function buildLowerRightPerchBranch(): WinterBranchRig {
     metalness: 0.04,
   });
 
-  // Main curved branch extending leftward from off-screen right anchor (local 0.9 -> -1.45)
+  // Main curved branch extending cleanly into the lower-right viewport (local 0.95 -> -1.62)
   const mainPoints = [
     new THREE.Vector3(0.95, -0.34, 0.06),
-    new THREE.Vector3(0.25, -0.1, 0.02),
-    new THREE.Vector3(-0.38, 0.1, -0.04),
-    new THREE.Vector3(-0.92, 0.25, -0.08),
-    new THREE.Vector3(-1.42, 0.38, -0.12),
+    new THREE.Vector3(0.22, -0.1, 0.02),
+    new THREE.Vector3(-0.44, 0.11, -0.04),
+    new THREE.Vector3(-1.04, 0.27, -0.08),
+    new THREE.Vector3(-1.62, 0.41, -0.13),
   ];
   const mainCurve = new THREE.CatmullRomCurve3(mainPoints);
   const mainGeo = new THREE.TubeGeometry(mainCurve, 32, 0.028, 10, false);
@@ -577,7 +602,7 @@ export function buildLowerRightPerchBranch(): WinterBranchRig {
   const posAttr = mainGeo.attributes.position;
   for (let i = 0; i < posAttr.count; i++) {
     const x = posAttr.getX(i);
-    const t = THREE.MathUtils.clamp((0.95 - x) / 2.37, 0, 1);
+    const t = THREE.MathUtils.clamp((0.95 - x) / 2.57, 0, 1);
     const center = mainCurve.getPoint(t);
     const scale = 1.25 - t * 0.85;
     posAttr.setXYZ(
@@ -595,27 +620,27 @@ export function buildLowerRightPerchBranch(): WinterBranchRig {
   // Delicate organic winter forks & fine twigs
   const subBranches: THREE.Vector3[][] = [
     [
-      new THREE.Vector3(-0.18, 0.04, -0.01),
-      new THREE.Vector3(-0.36, 0.26, -0.08),
-      new THREE.Vector3(-0.56, 0.44, -0.14),
+      new THREE.Vector3(-0.22, 0.04, -0.01),
+      new THREE.Vector3(-0.42, 0.27, -0.08),
+      new THREE.Vector3(-0.62, 0.46, -0.14),
     ],
     [
-      new THREE.Vector3(-0.62, 0.17, -0.05),
-      new THREE.Vector3(-0.82, 0.04, 0.06),
-      new THREE.Vector3(-1.02, -0.04, 0.14),
+      new THREE.Vector3(-0.7, 0.18, -0.05),
+      new THREE.Vector3(-0.92, 0.04, 0.06),
+      new THREE.Vector3(-1.12, -0.04, 0.14),
     ],
     [
-      new THREE.Vector3(-0.96, 0.26, -0.08),
-      new THREE.Vector3(-1.14, 0.48, -0.02),
-      new THREE.Vector3(-1.28, 0.62, 0.03),
+      new THREE.Vector3(-1.08, 0.28, -0.08),
+      new THREE.Vector3(-1.26, 0.5, -0.02),
+      new THREE.Vector3(-1.42, 0.65, 0.03),
     ],
     [
-      new THREE.Vector3(-0.42, 0.11, -0.03),
-      new THREE.Vector3(-0.26, 0.36, 0.08),
+      new THREE.Vector3(-0.48, 0.12, -0.03),
+      new THREE.Vector3(-0.32, 0.37, 0.08),
     ],
     [
-      new THREE.Vector3(-0.78, 0.21, -0.06),
-      new THREE.Vector3(-0.66, 0.42, -0.12),
+      new THREE.Vector3(-0.88, 0.23, -0.06),
+      new THREE.Vector3(-0.76, 0.44, -0.12),
     ],
   ];
 
@@ -631,9 +656,9 @@ export function buildLowerRightPerchBranch(): WinterBranchRig {
     group.add(bud);
   });
 
-  // Two natural local-space perch points along the visible branch
-  const perch1Local = mainCurve.getPoint(0.54).add(new THREE.Vector3(0, 0.018, 0));
-  const perch2Local = mainCurve.getPoint(0.78).add(new THREE.Vector3(0, 0.012, 0));
+  // Perch points placed on the clearly visible inner-to-mid section of the branch so birds never clip off the right edge!
+  const perch1Local = mainCurve.getPoint(0.64).add(new THREE.Vector3(0, 0.018, 0));
+  const perch2Local = mainCurve.getPoint(0.84).add(new THREE.Vector3(0, 0.012, 0));
 
   return {
     group,
@@ -648,12 +673,17 @@ type BirdState =
   | "perched_branch"
   | "flying_to_floor_branch"
   | "perched_floor_branch"
+  | "flying_to_snow"
+  | "perched_snow"
   | "flying_to_tree"
   | "perched_tree"
   | "flying_away";
 
+export type BirdStyle = "classic" | "swooper";
+
 export interface BirdAgent {
   id: number;
+  style: BirdStyle;
   mesh: ArticulatedBird;
   state: BirdState;
   stateTimer: number;
@@ -670,12 +700,19 @@ export interface BirdAgent {
   headTargetPitch: number;
   headTargetRoll: number;
   headLookTimer: number;
-  // Subtle hop / tail flick animation
+  // Subtle hop / peck / tail flick animation
   hopTimer: number;
   hopProgress: number;
+  peckTimer: number;
   tailFlick: number;
   wingPhase: number;
 }
+
+const SNOW_FORAGE_SLOTS: THREE.Vector3[] = [
+  new THREE.Vector3(0.74, 0.075, 1.32),
+  new THREE.Vector3(-0.36, 0.075, 1.48),
+  new THREE.Vector3(1.28, 0.068, 0.64),
+];
 
 const DEFAULT_WIRE_PERCH_SLOTS: THREE.Vector3[] = [
   new THREE.Vector3(1.12, 1.15, 0.42),
@@ -726,26 +763,38 @@ export class WinterBirdFlock {
 
   constructor() {
     this.branchRig = buildLowerRightPerchBranch();
+    this.branchRig.group.userData.isPerchBranch = true;
     this.group.add(this.branchRig.group);
 
     this.floorBranchRig = buildHeavyFloorBranch();
+    this.floorBranchRig.group.userData.isFloorBranch = true;
     this.group.add(this.floorBranchRig.group);
 
-    // Create 2 distinct, anatomically detailed winter songbirds
-    const birdConfigs = [
-      { palette: SLATE_WINTER_TIT, scale: 1.05, initialDelay: 0.4, slot: 0 },
-      { palette: WINTER_ROBIN_FINCH, scale: 1.0, initialDelay: 3.2, slot: 1 },
+    // Create 3 distinct, anatomically detailed winter songbirds with unique movement styles & routes
+    const birdConfigs: {
+      palette: BirdPalette;
+      scale: number;
+      hasCrest: boolean;
+      style: BirdStyle;
+      initialDelay: number;
+      slot: number;
+    }[] = [
+      { palette: SLATE_WINTER_TIT, scale: 1.05, hasCrest: false, style: "classic", initialDelay: 0.4, slot: 0 },
+      { palette: WINTER_ROBIN_FINCH, scale: 1.0, hasCrest: false, style: "classic", initialDelay: 2.8, slot: 1 },
+      { palette: GOLDEN_CRESTED_FINCH, scale: 0.96, hasCrest: true, style: "swooper", initialDelay: 1.4, slot: 0 },
     ];
 
     birdConfigs.forEach((cfg, idx) => {
-      const bird = buildRealisticSongbird(cfg.palette, cfg.scale);
-      const spawnPos = this.getFarOffscreenPoint(idx);
+      const bird = buildRealisticSongbird(cfg.palette, cfg.scale, cfg.hasCrest);
+      bird.root.userData.birdId = idx;
+      const spawnPos = this.getFarOffscreenPoint(cfg.style === "swooper" ? idx + 2 : idx);
       bird.root.position.copy(spawnPos);
       setBirdOpacity(bird, 0);
       this.group.add(bird.root);
 
       const agent: BirdAgent = {
         id: idx,
+        style: cfg.style,
         mesh: bird,
         state: "offscreen_wait",
         stateTimer: 0,
@@ -763,6 +812,7 @@ export class WinterBirdFlock {
         headLookTimer: 0.4,
         hopTimer: 2.2,
         hopProgress: 1,
+        peckTimer: 1.2,
         tailFlick: 0,
         wingPhase: idx * 2.1,
       };
@@ -831,9 +881,10 @@ export class WinterBirdFlock {
     agent.flightEnd.copy(target);
 
     const dist = agent.flightStart.distanceTo(agent.flightEnd);
+    const baseSpeed = agent.style === "swooper" ? 5.15 : 4.6;
     agent.flightDuration = THREE.MathUtils.clamp(
-      (dist / 4.6) * speedMultiplier,
-      0.68,
+      (dist / baseSpeed) * speedMultiplier,
+      0.62,
       2.45
     );
 
@@ -841,9 +892,93 @@ export class WinterBirdFlock {
       .clone()
       .add(agent.flightEnd)
       .multiplyScalar(0.5);
-    mid.y += arcLift + Math.random() * 0.45;
-    mid.z += (Math.random() - 0.5) * 0.85;
+    const extraArc = agent.style === "swooper" ? arcLift * 1.45 : arcLift;
+    mid.y += extraArc + Math.random() * 0.45;
+    mid.z += (Math.random() - 0.5) * (agent.style === "swooper" ? 1.55 : 0.85);
     agent.flightControl.copy(mid);
+  }
+
+  /**
+   * User directly taps/clicks a bird -> returns its takeoff world position for a snow puff & launches it to a new perch!
+   */
+  public pokeBird(
+    birdId: number,
+    camera?: THREE.PerspectiveCamera
+  ): THREE.Vector3 | null {
+    const agent = this.agents.find((a) => a.id === birdId);
+    if (!agent) return null;
+
+    const origin = agent.mesh.root.position.clone();
+    if (agent.state === "perched_branch") {
+      this.branchVelZ -= 0.24;
+    }
+
+    if (agent.state === "perched_tree" || agent.state === "perched_snow") {
+      const branchSlot = agent.id % this.branchRig.worldPerchPoints.length;
+      agent.perchSlotIndex = branchSlot;
+      this.startFlight(
+        agent,
+        "flying_to_branch",
+        this.branchRig.worldPerchPoints[branchSlot],
+        0.95,
+        0.78
+      );
+    } else if (agent.state === "perched_branch" || agent.state === "perched_floor_branch") {
+      if (agent.style === "swooper") {
+        const snowSlot = Math.floor(Math.random() * SNOW_FORAGE_SLOTS.length);
+        agent.perchSlotIndex = snowSlot;
+        this.startFlight(
+          agent,
+          "flying_to_snow",
+          SNOW_FORAGE_SLOTS[snowSlot],
+          1.15,
+          0.8
+        );
+      } else {
+        const treeSlot = Math.floor(Math.random() * this.wirePerchSlots.length);
+        agent.perchSlotIndex = treeSlot;
+        this.startFlight(
+          agent,
+          "flying_to_tree",
+          this.wirePerchSlots[treeSlot],
+          0.85,
+          0.78
+        );
+      }
+    } else {
+      // If poked mid-air, swoop briskly to the tree wire!
+      const treeSlot = Math.floor(Math.random() * this.wirePerchSlots.length);
+      agent.perchSlotIndex = treeSlot;
+      this.startFlight(
+        agent,
+        "flying_to_tree",
+        this.wirePerchSlots[treeSlot],
+        0.9,
+        0.8
+      );
+    }
+    void camera;
+    return origin;
+  }
+
+  /**
+   * User taps the foreground lower-right branch -> spring bounce + invites a bird or hops perched birds!
+   */
+  public tapPerchBranch(): THREE.Vector3 {
+    this.branchVelZ -= 0.34;
+    const perched = this.agents.filter((a) => a.state === "perched_branch");
+    if (perched.length > 0) {
+      perched.forEach((a) => {
+        a.hopProgress = 0;
+        a.tailFlick = 1.0;
+      });
+    } else {
+      const waiting = this.agents.find((a) => a.state === "offscreen_wait");
+      if (waiting) {
+        waiting.stateTimer = waiting.stateDuration;
+      }
+    }
+    return this.branchRig.worldPerchPoints[0].clone();
   }
 
   /**
@@ -899,16 +1034,16 @@ export class WinterBirdFlock {
       ((targetBranchZ - this.branchAngleZ) * 32 - this.branchVelZ * 5.2) * dt;
     this.branchAngleZ += this.branchVelZ * dt;
 
-    // Responsive placement so the foreground branch frames the lower-right cleanly on BOTH desktop and narrow mobile screens
+    // Responsive placement so the foreground branch & BOTH bird perches sit cleanly inside the lower-right on desktop AND mobile!
     const isPortrait = camera.aspect < 0.9;
-    const distFromCam = isPortrait ? 4.85 : 4.4;
+    const distFromCam = isPortrait ? 4.85 : 4.45;
     const vHalf =
       Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)) * distFromCam;
     const hHalf = vHalf * camera.aspect;
 
     this.tmpCamOffset.set(
-      isPortrait ? hHalf * 1.12 : hHalf * 0.94,
-      isPortrait ? -vHalf * 0.44 : -vHalf * 0.66,
+      isPortrait ? hHalf * 0.98 : hHalf * 0.8,
+      isPortrait ? -vHalf * 0.44 : -vHalf * 0.62,
       -distFromCam
     );
     this.tmpCamOffset.applyMatrix4(camera.matrixWorld);
@@ -935,10 +1070,27 @@ export class WinterBirdFlock {
         agent.stateTimer += dt;
         if (agent.stateTimer >= agent.stateDuration) {
           const freshSpawn = this.getFarOffscreenPoint(
-            agent.id + Math.floor(elapsed * 3),
+            agent.style === "swooper"
+              ? 1 + Math.floor(elapsed)
+              : agent.id + Math.floor(elapsed * 3),
             camera
           );
           root.position.copy(freshSpawn);
+
+          // Golden Crested Finch ("swooper") enters high from upper-left/sky toward upper tree or snow floor
+          if (agent.style === "swooper") {
+            const topMin = Math.max(0, this.wirePerchSlots.length - 4);
+            const treeSlot =
+              topMin + Math.floor(Math.random() * (this.wirePerchSlots.length - topMin));
+            agent.perchSlotIndex = treeSlot;
+            this.startFlight(
+              agent,
+              "flying_to_tree",
+              this.wirePerchSlots[treeSlot],
+              1.15
+            );
+            return;
+          }
 
           const roll = Math.random();
           if (roll < 0.48) {
@@ -976,6 +1128,7 @@ export class WinterBirdFlock {
       const isFlying =
         agent.state === "flying_to_branch" ||
         agent.state === "flying_to_floor_branch" ||
+        agent.state === "flying_to_snow" ||
         agent.state === "flying_to_tree" ||
         agent.state === "flying_away";
 
@@ -1011,9 +1164,13 @@ export class WinterBirdFlock {
           this.tmpNextPos
         );
 
-        const boundingCycle = Math.sin(elapsed * 7.2 + agent.id * 2.5);
-        const isFlapBurst = boundingCycle > -0.25 || tRaw > 0.78 || tRaw < 0.22;
-        const boundDip = Math.sin(tRaw * Math.PI) * boundingCycle * 0.055;
+        // Swooper species glides longer with deeper wave-swoops; classic songbirds flap faster
+        const boundFreq = agent.style === "swooper" ? 5.2 : 7.2;
+        const boundAmp = agent.style === "swooper" ? 0.088 : 0.055;
+        const boundingCycle = Math.sin(elapsed * boundFreq + agent.id * 2.5);
+        const flapThreshold = agent.style === "swooper" ? 0.15 : -0.25;
+        const isFlapBurst = boundingCycle > flapThreshold || tRaw > 0.78 || tRaw < 0.22;
+        const boundDip = Math.sin(tRaw * Math.PI) * boundingCycle * boundAmp;
         root.position.copy(this.tmpPos);
         root.position.y += boundDip;
 
@@ -1074,6 +1231,13 @@ export class WinterBirdFlock {
             agent.stateDuration = 4.0 + Math.random() * 3.8;
             agent.tailFlick = 1.0;
             agent.baseYaw = 0.65 + (Math.random() - 0.5) * 0.9;
+          } else if (agent.state === "flying_to_snow") {
+            setBirdOpacity(agent.mesh, 1);
+            agent.state = "perched_snow";
+            agent.stateTimer = 0;
+            agent.stateDuration = 4.2 + Math.random() * 3.2;
+            agent.tailFlick = 1.0;
+            agent.baseYaw = Math.random() * Math.PI * 2;
           } else if (agent.state === "flying_to_tree") {
             setBirdOpacity(agent.mesh, 1);
             agent.state = "perched_tree";
@@ -1146,12 +1310,27 @@ export class WinterBirdFlock {
         agent.baseYaw += (Math.random() - 0.5) * 0.65;
         agent.tailFlick = 0.65;
       }
+      // Gentle alive breathing + foraging snow peck when on the snow floor
       if (agent.hopProgress < 1) {
         agent.hopProgress = Math.min(agent.hopProgress + dt * 4.8, 1);
         bodyGroup.position.y = Math.sin(agent.hopProgress * Math.PI) * 0.075;
       } else {
-        // Gentle alive breathing bob
         bodyGroup.position.y = Math.sin(elapsed * 4.2 + agent.id) * 0.004;
+      }
+
+      if (agent.state === "perched_snow") {
+        agent.peckTimer -= dt;
+        if (agent.peckTimer <= 0) {
+          agent.peckTimer = 0.9 + Math.random() * 1.4;
+          agent.hopProgress = 0;
+          agent.baseYaw += (Math.random() - 0.5) * 1.1;
+        }
+        // Quick curious pecking tilt toward the snow near gifts
+        const peckDip =
+          agent.peckTimer < 0.25 ? Math.sin((agent.peckTimer / 0.25) * Math.PI) * 0.55 : 0;
+        bodyGroup.rotation.x = peckDip;
+      } else {
+        bodyGroup.rotation.x += (0 - bodyGroup.rotation.x) * 0.2;
       }
 
       // Tail balance flick right after landing or hopping
@@ -1226,7 +1405,67 @@ export class WinterBirdFlock {
               1.2
             );
           }
+        } else if (agent.state === "perched_snow") {
+          const roll = Math.random();
+          if (roll < 0.5) {
+            const topMin = Math.max(0, this.wirePerchSlots.length - 4);
+            const treeSlot =
+              topMin + Math.floor(Math.random() * (this.wirePerchSlots.length - topMin));
+            agent.perchSlotIndex = treeSlot;
+            this.startFlight(
+              agent,
+              "flying_to_tree",
+              this.wirePerchSlots[treeSlot],
+              1.15
+            );
+          } else if (roll < 0.82) {
+            const branchSlot = agent.id % this.branchRig.worldPerchPoints.length;
+            agent.perchSlotIndex = branchSlot;
+            this.startFlight(
+              agent,
+              "flying_to_branch",
+              this.branchRig.worldPerchPoints[branchSlot],
+              0.9
+            );
+          } else {
+            this.startFlight(
+              agent,
+              "flying_away",
+              this.getFarOffscreenPoint(agent.id + Math.floor(elapsed) + 1, camera),
+              1.25
+            );
+          }
         } else if (agent.state === "perched_tree") {
+          if (agent.style === "swooper") {
+            const roll = Math.random();
+            if (roll < 0.45) {
+              const snowSlot = Math.floor(Math.random() * SNOW_FORAGE_SLOTS.length);
+              agent.perchSlotIndex = snowSlot;
+              this.startFlight(
+                agent,
+                "flying_to_snow",
+                SNOW_FORAGE_SLOTS[snowSlot],
+                1.05
+              );
+            } else if (roll < 0.78) {
+              const branchSlot = agent.id % this.branchRig.worldPerchPoints.length;
+              agent.perchSlotIndex = branchSlot;
+              this.startFlight(
+                agent,
+                "flying_to_branch",
+                this.branchRig.worldPerchPoints[branchSlot],
+                0.95
+              );
+            } else {
+              this.startFlight(
+                agent,
+                "flying_away",
+                this.getFarOffscreenPoint(agent.id + Math.floor(elapsed), camera),
+                1.35
+              );
+            }
+            return;
+          }
           const roll = Math.random();
           if (roll < 0.34) {
             const branchSlot = agent.id % this.branchRig.worldPerchPoints.length;

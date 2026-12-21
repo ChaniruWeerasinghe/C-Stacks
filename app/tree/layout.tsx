@@ -9,13 +9,13 @@ const cormorant = Cormorant_Garamond({
 });
 
 export const metadata: Metadata = {
-  title: "Everpine | Send a Wrapped 3D Holiday Gift — by C-Stacks",
+  title: "Everpine | Leave a gift under my tree — by C-Stacks",
   description:
-    "Plant your interactive 3D winter tree, share your link worldwide, and collect wrapped holiday gifts that unlock on December 25.",
+    "Write a note, wrap your box, and seal it until December 25. Plant yours too on Everpine.",
   openGraph: {
-    title: "Send a wrapped gift to my Everpine tree",
+    title: "Leave a gift under my tree",
     description:
-      "Write a secret holiday card, wrap a custom 3D gift box, and seal it until December 25. Built by C-Stacks.",
+      "Write a note, wrap your box, and seal it until December 25. Plant yours too on Everpine",
     url: "https://cstacks.app/tree",
     siteName: "Everpine by C-Stacks",
     images: [
@@ -23,16 +23,16 @@ export const metadata: Metadata = {
         url: "https://cstacks.app/tree-preview.jpg",
         width: 1200,
         height: 630,
-        alt: "Everpine — Send a wrapped 3D holiday gift",
+        alt: "Everpine — Leave a gift under my tree",
       },
     ],
     type: "website",
   },
   twitter: {
     card: "summary_large_image",
-    title: "Send a wrapped gift to my Everpine tree",
+    title: "Leave a gift under my tree",
     description:
-      "Write a secret holiday card, wrap a custom 3D gift box, and seal it until December 25.",
+      "Write a note, wrap your box, and seal it until December 25. Plant yours too on Everpine",
     images: ["https://cstacks.app/tree-preview.jpg"],
   },
 };
