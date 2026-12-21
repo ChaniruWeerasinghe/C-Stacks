@@ -16,7 +16,6 @@ import {
   Check,
   X,
   MessageCircle,
-  Eye,
   TreePine,
 } from "lucide-react";
 import {
@@ -99,7 +98,6 @@ export function TreeExperience() {
 
   // Inspect / Unwrap gift modal state
   const [selectedGift, setSelectedGift] = useState<TreeGift | null>(null);
-  const [ownerPreviewUnwrap, setOwnerPreviewUnwrap] = useState(false);
 
   // Share modal state
   const [isShareOpen, setIsShareOpen] = useState(false);
@@ -285,7 +283,6 @@ export function TreeExperience() {
     setIsLoadingTree(false);
     setIsGiftDrawerOpen(false);
     setSelectedGift(null);
-    setOwnerPreviewUnwrap(false);
     setIsOwner(false);
     setOwnerTokenValue(null);
     setIsShareOpen(false);
@@ -709,23 +706,6 @@ export function TreeExperience() {
                   >
                     Start your tree
                   </a>
-
-                  {isOwner && !countdown.isUnlocked && tree.gifts.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => setOwnerPreviewUnwrap((v) => !v)}
-                      className={`inline-flex items-center gap-1 text-xs font-medium cursor-pointer transition-colors hover:underline ${
-                        ownerPreviewUnwrap
-                          ? isDarkMode
-                            ? "text-[#D4AE6A]"
-                            : "text-[#244727]"
-                          : mutedText
-                      }`}
-                    >
-                      <Eye className="w-3.5 h-3.5" />
-                      {ownerPreviewUnwrap ? "Previewing (tap a box)" : "Preview unwrap"}
-                    </button>
-                  )}
                 </div>
               </div>
             ) : (
@@ -1120,7 +1100,7 @@ export function TreeExperience() {
               </button>
             </div>
 
-            {isOwner && (countdown.isUnlocked || ownerPreviewUnwrap) ? (
+            {isOwner && countdown.isUnlocked ? (
               <div
                 className={`mt-5 rounded-2xl border p-5 ${
                   isDarkMode
