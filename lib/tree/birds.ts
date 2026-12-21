@@ -901,14 +901,14 @@ export class WinterBirdFlock {
 
     // Responsive placement so the foreground branch frames the lower-right cleanly on BOTH desktop and narrow mobile screens
     const isPortrait = camera.aspect < 0.9;
-    const distFromCam = isPortrait ? 5.2 : 4.4;
+    const distFromCam = isPortrait ? 4.85 : 4.4;
     const vHalf =
       Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)) * distFromCam;
     const hHalf = vHalf * camera.aspect;
 
     this.tmpCamOffset.set(
-      isPortrait ? hHalf * 1.18 : hHalf * 0.94,
-      isPortrait ? -vHalf * 0.78 : -vHalf * 0.66,
+      isPortrait ? hHalf * 0.92 : hHalf * 0.94,
+      isPortrait ? -vHalf * 0.16 : -vHalf * 0.66,
       -distFromCam
     );
     this.tmpCamOffset.applyMatrix4(camera.matrixWorld);

@@ -43,6 +43,7 @@ import {
   getLocalOwnerToken,
   getTreeById,
   isCloudStorageEnabled,
+  verifyAndSaveOwnerToken,
 } from "@/lib/tree/storage";
 import {
   ChristmasTreeScene,
@@ -56,6 +57,7 @@ export function TreeExperience() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const treeIdParam = searchParams.get("t");
+  const ownerKeyParam = searchParams.get("k");
 
   const sceneRef = useRef<ChristmasTreeSceneHandle | null>(null);
   const createPanelRef = useRef<HTMLDivElement | null>(null);
@@ -69,6 +71,7 @@ export function TreeExperience() {
   const [isLoadingTree, setIsLoadingTree] = useState(Boolean(treeIdParam));
   const [treeNotFound, setTreeNotFound] = useState(false);
   const [isOwner, setIsOwner] = useState(false);
+  const [ownerTokenValue, setOwnerTokenValue] = useState<string | null>(null);
 
   // Create-tree form state
   const [newOwnerName, setNewOwnerName] = useState("");
@@ -166,7 +169,23 @@ export function TreeExperience() {
           setTreeNotFound(true);
         } else {
           setTree(record);
-          setIsOwner(Boolean(getLocalOwnerToken(record.id)));
+          let token = getLocalOwnerToken(record.id);
+          if (!token && ownerKeyParam) {
+            const valid = await verifyAndSaveOwnerToken(record.id, ownerKeyParam);
+            if (valid) {
+              token = ownerKeyParam;
+              showToast("Owner access unlocked on this device.");
+            }
+          }
+          // Strip private owner key from address bar so it never gets accidentally shared!
+          if (ownerKeyParam && typeof window !== "undefined") {
+            const cleanUrl = `${window.location.pathname}?t=${encodeURIComponent(record.id)}`;
+            window.history.replaceState(null, "", cleanUrl);
+          }
+          if (!cancelled) {
+            setIsOwner(Boolean(token));
+            setOwnerTokenValue(token);
+          }
         }
       } catch (err) {
         if (!cancelled) {
@@ -186,7 +205,7 @@ export function TreeExperience() {
     return () => {
       cancelled = true;
     };
-  }, [treeIdParam, showToast]);
+  }, [treeIdParam, ownerKeyParam, showToast]);
 
   const ownerNameError = useMemo(
     () => validatePersonName(newOwnerName),
@@ -229,13 +248,14 @@ export function TreeExperience() {
 
     setIsCreatingTree(true);
     try {
-      const { tree: created } = await createTree({
+      const { tree: created, ownerToken } = await createTree({
         ownerName: newOwnerName.trim(),
         style: selectedCreateStyle,
         customization: treeCustomization,
       });
       setTree(created);
       setIsOwner(true);
+      setOwnerTokenValue(ownerToken);
       router.push(`/tree?t=${created.id}`);
       showToast("Tree planted! Share your link.");
     } catch (err) {
@@ -265,6 +285,7 @@ export function TreeExperience() {
         senderName: payload.senderName,
         message: payload.message,
         design: payload.design,
+        currentGiftCount: tree.gifts.length,
       });
       setTree((prev) =>
         prev ? { ...prev, gifts: [...prev.gifts, added] } : prev
@@ -642,33 +663,32 @@ export function TreeExperience() {
               /* CREATE YOUR OWN TREE LANDING PANEL */
               <div
                 ref={createPanelRef}
-                className={`w-full md:max-h-[84vh] md:overflow-y-auto rounded-t-[28px] md:rounded-3xl border-t border-x md:border px-5 pt-4 pb-7 sm:px-6 sm:pt-5 md:p-6 backdrop-blur-md shadow-xl ${surfaceCard}`}
+                className={`w-full max-h-[50dvh] overflow-y-auto md:max-h-[84vh] rounded-t-[26px] md:rounded-3xl border-t border-x md:border px-4 pt-2.5 pb-5 sm:px-6 sm:pt-4 md:p-6 backdrop-blur-md shadow-xl ${surfaceCard}`}
               >
                 {/* Mobile sheet grab handle */}
                 <div
-                  className={`md:hidden w-10 h-1 rounded-full mx-auto mb-3 ${
+                  className={`md:hidden w-9 h-1 rounded-full mx-auto mb-2 ${
                     isDarkMode ? "bg-[#385042]" : "bg-[#D9CCB7]"
                   }`}
                 />
 
-                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium mb-2 border border-[#D5B58E]/50 bg-[#D5B58E]/15">
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10.5px] md:text-[11px] font-medium mb-1.5 md:mb-2 border border-[#D5B58E]/50 bg-[#D5B58E]/15">
                   <TreePine className="w-3 h-3 text-[#5E714B] dark:text-[#D4AE6A]" />
                   <span>{countdown.daysLeft > 0 ? `${countdown.daysLeft} days until Christmas` : "Christmas is here"}</span>
                 </div>
 
-                <h1 className="font-serif italic text-[28px] sm:text-[34px] md:text-[38px] leading-[1.06] tracking-tight">
+                <h1 className="font-serif italic text-[25px] sm:text-[32px] md:text-[38px] leading-[1.06] tracking-tight">
                   Plant your holiday tree
                 </h1>
-                <p className={`text-xs sm:text-sm mt-1.5 leading-relaxed ${mutedText}`}>
-                  Share your link so friends wrap a 3D gift and leave a secret note
-                  for December 25.
+                <p className={`text-[11.5px] sm:text-sm mt-1 leading-relaxed ${mutedText}`}>
+                  Friends write a card, wrap a 3D gift, and seal it for Dec 25.
                 </p>
 
-                <form onSubmit={handleCreateTree} className="mt-3.5 md:mt-5 space-y-3 md:space-y-4">
+                <form onSubmit={handleCreateTree} className="mt-3 md:mt-5 space-y-2.5 md:space-y-4">
                   <div>
                     <label
                       htmlFor="owner-name-input"
-                      className="block text-xs font-medium mb-1"
+                      className="block text-[11px] md:text-xs font-medium mb-1"
                     >
                       Your name
                     </label>
@@ -685,7 +705,7 @@ export function TreeExperience() {
                       placeholder="Your name"
                       maxLength={32}
                       aria-invalid={Boolean(newOwnerTouched && ownerNameError)}
-                      className={`w-full rounded-xl border px-3.5 py-2.5 text-sm outline-none transition-colors ${
+                      className={`w-full rounded-xl border px-3 py-2 md:px-3.5 md:py-2.5 text-[13px] md:text-sm outline-none transition-colors ${
                         newOwnerTouched && ownerNameError
                           ? isDarkMode
                             ? "bg-[#2A1B1E] border-[#E06C75] text-[#F5EFE6] placeholder:text-[#A88286] ring-2 ring-[#E06C75]/25"
@@ -730,8 +750,8 @@ export function TreeExperience() {
                         </span>
                       </button>
                     </div>
-                    {/* Horizontal swipeable row on mobile, compact wrap on desktop */}
-                    <div className="flex flex-nowrap md:flex-wrap overflow-x-auto md:overflow-visible gap-1.5 pb-1 -mx-1 px-1">
+                    {/* All 5 styles neatly wrapped — zero hidden or clipped pills on mobile! */}
+                    <div className="flex flex-wrap gap-1.5">
                       {TREE_STYLES.map((style) => {
                         const active = selectedCreateStyle === style.id;
                         return (
@@ -740,7 +760,7 @@ export function TreeExperience() {
                             type="button"
                             onClick={() => setSelectedCreateStyle(style.id)}
                             title={style.subtitle}
-                            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 md:px-3 md:py-1.5 text-[11px] md:text-xs font-medium whitespace-nowrap shrink-0 transition-all cursor-pointer ${
                               active
                                 ? isDarkMode
                                   ? "border-[#D4AE6A] bg-[#203328] text-[#F5EFE6]"
@@ -957,13 +977,13 @@ export function TreeExperience() {
                   <button
                     type="submit"
                     disabled={isCreatingTree}
-                    className="w-full py-3 px-5 rounded-full bg-[#244727] hover:bg-[#1C381F] disabled:opacity-55 text-[#FAF7F2] text-sm font-medium shadow-md transition-all cursor-pointer"
+                    className="w-full py-2.5 md:py-3 px-5 rounded-full bg-[#244727] hover:bg-[#1C381F] disabled:opacity-55 text-[#FAF7F2] text-[13px] md:text-sm font-medium shadow-md transition-all cursor-pointer"
                   >
                     {isCreatingTree ? "Planting your tree..." : "Create my tree"}
                   </button>
                 </form>
 
-                <div className="mt-4 flex items-center justify-between text-xs">
+                <div className="mt-2.5 md:mt-4 flex items-center justify-between text-xs">
                   <button
                     type="button"
                     onClick={handleOpenDemo}
@@ -1031,7 +1051,7 @@ export function TreeExperience() {
               </button>
             </div>
 
-            {countdown.isUnlocked || (isOwner && ownerPreviewUnwrap) ? (
+            {isOwner && (countdown.isUnlocked || ownerPreviewUnwrap) ? (
               <div
                 className={`mt-5 rounded-2xl border p-5 ${
                   isDarkMode
@@ -1058,10 +1078,15 @@ export function TreeExperience() {
                 <div className="w-10 h-10 rounded-full mx-auto flex items-center justify-center bg-[#B91C2E]/12 text-[#B91C2E] dark:text-[#F2848E]">
                   <Lock className="w-4 h-4" />
                 </div>
-                <p className="text-sm font-medium">Sealed until December 25</p>
+                <p className="text-sm font-medium">
+                  {countdown.isUnlocked
+                    ? `Private note for ${tree.ownerName}`
+                    : "Sealed until December 25"}
+                </p>
                 <p className={`text-xs ${mutedText}`}>
-                  Only {tree.ownerName} will be able to unwrap this note on Christmas
-                  Day.
+                  {countdown.isUnlocked
+                    ? `Only ${tree.ownerName} can unwrap and read this card using their private owner link.`
+                    : `Only ${tree.ownerName} will be able to unwrap this note on Christmas Day.`}
                 </p>
               </div>
             )}
@@ -1200,6 +1225,40 @@ export function TreeExperience() {
                 )}
               </button>
             </div>
+
+            {/* Owner-only private unwrap key backup link (for opening gifts on another phone on Dec 25) */}
+            {isOwner && ownerTokenValue && (
+              <div
+                className={`mt-3.5 pt-3 border-t flex items-center justify-between gap-2.5 ${
+                  isDarkMode ? "border-[#2A3E31]" : "border-[#E6DAC7]"
+                }`}
+              >
+                <p className={`text-[11px] leading-snug ${mutedText}`}>
+                  Save your private owner link to unwrap gifts from any device on Dec 25.
+                </p>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(
+                        `${shareUrl}&k=${encodeURIComponent(ownerTokenValue)}`
+                      );
+                      showToast("Private unwrap link copied — keep it just for yourself!");
+                    } catch {
+                      showToast("Could not copy private link.");
+                    }
+                  }}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-[11px] font-medium whitespace-nowrap shrink-0 cursor-pointer ${
+                    isDarkMode
+                      ? "border-[#D4AE6A]/55 text-[#D4AE6A] hover:bg-[#D4AE6A]/10"
+                      : "border-[#244727]/45 text-[#244727] hover:bg-[#244727]/8"
+                  }`}
+                >
+                  <Lock className="w-3 h-3" />
+                  <span>Private key</span>
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}

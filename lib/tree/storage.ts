@@ -10,6 +10,9 @@ import {
 
 const LOCAL_STORAGE_KEY = "cstacks_christmas_trees_v1";
 const OWNER_TOKENS_KEY = "cstacks_tree_owner_tokens_v1";
+const LAST_GIFT_SUBMIT_KEY = "cstacks_tree_last_gift_ms_v1";
+const GIFT_COOLDOWN_MS = 6000;
+const MAX_GIFTS_PER_TREE = 40;
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, "") ?? "";
 const SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
@@ -61,6 +64,33 @@ export function getLocalOwnerToken(treeId: string): string | null {
   } catch {
     return null;
   }
+}
+
+export async function verifyAndSaveOwnerToken(
+  treeId: string,
+  candidateToken: string
+): Promise<boolean> {
+  const cleanId = treeId.trim().toLowerCase();
+  const cleanToken = candidateToken.trim();
+  if (!cleanId || !cleanToken) return false;
+
+  if (isCloudStorageEnabled()) {
+    try {
+      const rows = await supabaseFetch<{ id: string }[]>(
+        `christmas_trees?id=eq.${encodeURIComponent(cleanId)}&owner_token=eq.${encodeURIComponent(cleanToken)}&select=id&limit=1`
+      );
+      if (rows && rows.length > 0) {
+        saveLocalOwnerToken(cleanId, cleanToken);
+        return true;
+      }
+      return false;
+    } catch {
+      return false;
+    }
+  }
+
+  saveLocalOwnerToken(cleanId, cleanToken);
+  return true;
 }
 
 function readLocalTrees(): Record<string, ChristmasTreeRecord> {
@@ -235,17 +265,39 @@ export async function addGiftToTree(input: {
   senderName: string;
   message: string;
   design: GiftDesign;
+  currentGiftCount?: number;
 }): Promise<TreeGift> {
+  const cleanTreeId = input.treeId.trim().toLowerCase();
+
+  if ((input.currentGiftCount ?? 0) >= MAX_GIFTS_PER_TREE) {
+    throw new Error("This tree is already full of gifts (40 max)!");
+  }
+
+  // Gentle client-side cooldown against accidental double taps / spam
+  try {
+    if (typeof window !== "undefined") {
+      const last = Number(window.sessionStorage.getItem(LAST_GIFT_SUBMIT_KEY) ?? "0");
+      if (Date.now() - last < GIFT_COOLDOWN_MS) {
+        throw new Error("Please wait a few seconds before placing another gift.");
+      }
+    }
+  } catch (err) {
+    if (err instanceof Error && err.message.includes("wait a few seconds")) {
+      throw err;
+    }
+  }
+
   const gift: TreeGift = {
     id: generateShortId(10),
-    treeId: input.treeId.trim().toLowerCase(),
+    treeId: cleanTreeId,
     senderName: input.senderName.trim(),
     message: input.message.trim(),
     design: input.design,
     createdAt: new Date().toISOString(),
   };
 
-  if (isCloudStorageEnabled()) {
+  // Sample demo tree always operates locally so visitors can test it without hitting Supabase FK errors
+  if (isCloudStorageEnabled() && cleanTreeId !== "demo26") {
     await supabaseFetch("christmas_gifts", {
       method: "POST",
       headers: { Prefer: "return=minimal" },
@@ -258,17 +310,31 @@ export async function addGiftToTree(input: {
         created_at: gift.createdAt,
       }),
     });
+    try {
+      if (typeof window !== "undefined") {
+        window.sessionStorage.setItem(LAST_GIFT_SUBMIT_KEY, String(Date.now()));
+      }
+    } catch {
+      // ignore
+    }
     return gift;
   }
 
   const all = readLocalTrees();
-  const target = all[gift.treeId];
+  const target = all[gift.treeId] ?? (cleanTreeId === "demo26" ? createSampleDemoTree() : null);
   if (!target) {
     throw new Error("This tree could not be found.");
   }
   target.gifts = [...target.gifts, gift];
   all[gift.treeId] = target;
   writeLocalTrees(all);
+  try {
+    if (typeof window !== "undefined") {
+      window.sessionStorage.setItem(LAST_GIFT_SUBMIT_KEY, String(Date.now()));
+    }
+  } catch {
+    // ignore
+  }
   return gift;
 }
 

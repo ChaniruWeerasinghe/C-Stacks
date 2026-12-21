@@ -937,39 +937,45 @@ function buildSculptedSnowFloor(): THREE.BufferGeometry {
   return geo;
 }
 
+// Precompute 40 clean gift slots inside the snow plinth that never collide with the heavy floor log at (-1.38, 0.88)
+const GIFT_SLOT_CACHE: { x: number; z: number; rotY: number }[] = (() => {
+  const slots: { x: number; z: number; rotY: number }[] = [];
+  const rings = [
+    { count: 10, baseRadius: 0.94, jitter: 0.1, offset: 0.35 },
+    { count: 16, baseRadius: 1.44, jitter: 0.12, offset: 0.15 },
+    { count: 20, baseRadius: 1.88, jitter: 0.1, offset: 0.25 },
+  ];
+
+  for (const ring of rings) {
+    for (let i = 0; i < ring.count; i++) {
+      const angle = (i / ring.count) * Math.PI * 2 + ring.offset;
+      const radius = Math.min(2.08, ring.baseRadius + (i % 2) * ring.jitter);
+      const x = Math.cos(angle) * radius;
+      const z = Math.sin(angle) * radius;
+
+      // Skip slots that overlap the heavy fallen floor log & its gnarled fork around (-1.38, 0.88)
+      const dxLog = x - -1.35;
+      const dzLog = z - 0.82;
+      if (Math.hypot(dxLog * 0.82, dzLog * 1.15) < 0.86) {
+        continue;
+      }
+
+      slots.push({
+        x,
+        z,
+        rotY: -angle + Math.PI * 0.48 + (i % 3) * 0.14,
+      });
+    }
+  }
+  return slots;
+})();
+
 function getGiftSlotPosition(index: number): {
   x: number;
   z: number;
   rotY: number;
 } {
-  // Inner ring holds 8 gifts, outer ring holds 14, third ring holds 18
-  if (index < 8) {
-    const angle = (index / 8) * Math.PI * 2 + 0.35;
-    const radius = 0.92 + (index % 2) * 0.12;
-    return {
-      x: Math.cos(angle) * radius,
-      z: Math.sin(angle) * radius,
-      rotY: -angle + Math.PI * 0.45 + (index % 3) * 0.18,
-    };
-  }
-  if (index < 22) {
-    const subIdx = index - 8;
-    const angle = (subIdx / 14) * Math.PI * 2 + 0.15;
-    const radius = 1.44 + (subIdx % 2) * 0.14;
-    return {
-      x: Math.cos(angle) * radius,
-      z: Math.sin(angle) * radius,
-      rotY: -angle + Math.PI * 0.52,
-    };
-  }
-  const subIdx = index - 22;
-  const angle = (subIdx / 18) * Math.PI * 2 + 0.25;
-  const radius = 1.9 + (subIdx % 2) * 0.12;
-  return {
-    x: Math.cos(angle) * radius,
-    z: Math.sin(angle) * radius,
-    rotY: -angle + Math.PI * 0.5,
-  };
+  return GIFT_SLOT_CACHE[index % GIFT_SLOT_CACHE.length];
 }
 
 export const ChristmasTreeScene = forwardRef<
@@ -1095,8 +1101,28 @@ export const ChristmasTreeScene = forwardRef<
         const scene = sceneRef.current;
         const camera = cameraRef.current;
         if (!renderer || !scene || !camera) return null;
+
+        // Temporarily clear screen layout offset so the Story Card PNG is 100% dead-center!
+        const prevView = camera.view ? { ...camera.view } : null;
+        camera.clearViewOffset();
+        camera.updateProjectionMatrix();
         renderer.render(scene, camera);
-        return renderer.domElement.toDataURL("image/png");
+        const dataUrl = renderer.domElement.toDataURL("image/png");
+
+        // Restore live screen view offset immediately
+        if (prevView && prevView.enabled) {
+          camera.setViewOffset(
+            prevView.fullWidth,
+            prevView.fullHeight,
+            prevView.offsetX,
+            prevView.offsetY,
+            prevView.width,
+            prevView.height
+          );
+          camera.updateProjectionMatrix();
+          renderer.render(scene, camera);
+        }
+        return dataUrl;
       } catch {
         return null;
       }
@@ -1107,9 +1133,9 @@ export const ChristmasTreeScene = forwardRef<
       if (!camera || !controls) return;
       const isPortrait = camera.aspect < 1;
       const zDist = isPortrait
-        ? Math.min(12.2, 8.8 / Math.max(camera.aspect, 0.72))
+        ? Math.min(15.2, 8.8 / Math.max(camera.aspect, 0.58))
         : 8.8;
-      camera.position.set(0, isPortrait ? 2.85 : 3.05, zDist);
+      camera.position.set(0, isPortrait ? 3.2 : 3.05, zDist);
       controls.target.set(0, isPortrait ? 1.32 : 1.45, 0);
       controls.update();
     },
@@ -1153,10 +1179,10 @@ export const ChristmasTreeScene = forwardRef<
     const isMobile = width < 768;
     const aspect = width / height;
     const initialZ =
-      aspect < 1 ? Math.min(12.2, 8.8 / Math.max(aspect, 0.72)) : 8.8;
+      aspect < 1 ? Math.min(15.2, 8.8 / Math.max(aspect, 0.58)) : 8.8;
 
     const camera = new THREE.PerspectiveCamera(36, aspect, 0.1, 45);
-    camera.position.set(0, aspect < 1 ? 2.85 : 3.05, initialZ);
+    camera.position.set(0, aspect < 1 ? 3.2 : 3.05, initialZ);
     cameraRef.current = camera;
 
     const controls = new OrbitControls(camera, renderer.domElement);
@@ -1165,7 +1191,7 @@ export const ChristmasTreeScene = forwardRef<
     controls.enablePan = false;
     controls.zoomToCursor = true;
     controls.minDistance = 2.4;
-    controls.maxDistance = isMobile ? 14.0 : 12.2;
+    controls.maxDistance = isMobile ? 17.5 : 12.2;
     controls.minPolarAngle = Math.PI * 0.22;
     controls.maxPolarAngle = Math.PI * 0.485;
     controls.target.set(0, aspect < 1 ? 1.32 : 1.45, 0);
@@ -1297,7 +1323,7 @@ export const ChristmasTreeScene = forwardRef<
       }
       // Full-screen canvas spans 100% height on mobile too, so lift the tree slightly above the docked bottom card
       // (positive yOffset in setViewOffset shifts the rendered scene UP away from the card while keeping full snow behind it)
-      const mobileLift = layoutOffsetRef.current === "right-panel" ? 0.16 : 0.115;
+      const mobileLift = layoutOffsetRef.current === "right-panel" ? 0.16 : 0.135;
       camera.setViewOffset(w, h, 0, h * mobileLift, w, h);
     };
     applyViewOffset(width, height);
@@ -2101,7 +2127,7 @@ export const ChristmasTreeScene = forwardRef<
         camera.clearViewOffset();
       }
     } else {
-      const mobileLift = layoutOffset === "right-panel" ? 0.16 : 0.115;
+      const mobileLift = layoutOffset === "right-panel" ? 0.16 : 0.135;
       camera.setViewOffset(w, h, 0, h * mobileLift, w, h);
     }
     camera.updateProjectionMatrix();
