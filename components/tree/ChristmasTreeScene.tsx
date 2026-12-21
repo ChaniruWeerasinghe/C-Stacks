@@ -972,27 +972,38 @@ function getGiftSnowSupport(
   rotY: number,
   shape: GiftDesign["shape"]
 ): { baseY: number; slopeSpread: number } {
-  const { w, d } = getBoxDimensions(shape);
-  const hw = w * 0.48;
-  const hd = d * 0.48;
+  const { w, d, isCylinder } = getBoxDimensions(shape);
+  const hw = w * 0.54;
+  const hd = d * 0.54;
   const cos = Math.cos(rotY);
   const sin = Math.sin(rotY);
 
-  const offsets: [number, number][] = [
-    [0, 0],
-    [-hw, -hd],
-    [hw, -hd],
-    [-hw, hd],
-    [hw, hd],
-    [-hw, 0],
-    [hw, 0],
-    [0, -hd],
-    [0, hd],
-  ];
+  const offsets: [number, number][] = isCylinder
+    ? [
+        [0, 0],
+        ...Array.from({ length: 12 }, (_, idx): [number, number] => {
+          const ang = (idx / 12) * Math.PI * 2;
+          return [Math.cos(ang) * hw, Math.sin(ang) * hw];
+        }),
+      ]
+    : [
+        [0, 0],
+        [-hw, -hd],
+        [hw, -hd],
+        [-hw, hd],
+        [hw, hd],
+        [-hw, 0],
+        [hw, 0],
+        [0, -hd],
+        [0, hd],
+        [-hw * 0.5, -hd * 0.5],
+        [hw * 0.5, -hd * 0.5],
+        [-hw * 0.5, hd * 0.5],
+        [hw * 0.5, hd * 0.5],
+      ];
 
   let minSnow = Infinity;
   let maxSnow = -Infinity;
-  let sumSnow = 0;
 
   for (const [lx, lz] of offsets) {
     const wx = x + lx * cos + lz * sin;
@@ -1000,23 +1011,21 @@ function getGiftSnowSupport(
     const h = getSnowHeightAt(wx, wz);
     if (h < minSnow) minSnow = h;
     if (h > maxSnow) maxSnow = h;
-    sumSnow += h;
   }
 
-  const avgSnow = sumSnow / offsets.length;
-  // Anchor above the highest snow point under the rotated box footprint so no corner/side ever sinks
-  const baseY = Math.max(0.02, maxSnow - 0.004, avgSnow + 0.014);
+  // Always anchor cleanly ABOVE the highest snow point under the full footprint + rim
+  const baseY = Math.max(0.032, maxSnow + 0.014);
   return { baseY, slopeSpread: maxSnow - minSnow };
 }
 
 function computeIntelligentGiftPlacements(gifts: TreeGift[]): PlacedGiftSlot[] {
   const placed: PlacedGiftSlot[] = [];
 
-  // Candidate rings well clear of the lowest pine tier overhang (~1.18-1.26m) and well inside the plinth rim (2.42m)
+  // Candidate rings well clear of the lowest pine tier overhang (~1.18-1.26m) and comfortably inside the plinth rim (2.38m)
   const candidateRings = [
-    { radius: 1.36, count: 24, angleOffset: 0.14 },
-    { radius: 1.66, count: 28, angleOffset: 0.06 },
-    { radius: 1.88, count: 32, angleOffset: 0.21 },
+    { radius: 1.32, count: 28, angleOffset: 0.14 },
+    { radius: 1.64, count: 34, angleOffset: 0.06 },
+    { radius: 1.94, count: 40, angleOffset: 0.21 },
   ];
 
   // Build ordered angle sweeps starting from the camera-facing front (+Z => angle ~ PI/2) outward cleanly left & right
@@ -1036,16 +1045,16 @@ function computeIntelligentGiftPlacements(gifts: TreeGift[]): PlacedGiftSlot[] {
   });
 
   gifts.forEach((gift, giftIdx) => {
-    const { w, h, d } = getBoxDimensions(gift.design.shape);
-    const boxRadius = Math.hypot(w, d) * 0.5;
+    const { w, h, d, isCylinder } = getBoxDimensions(gift.design.shape);
+    const boxRadius = isCylinder ? w * 0.54 : Math.hypot(w, d) * 0.5;
     // Tall/cube boxes sit slightly further from lowest boughs so needles never clip into the bow
-    const minTreeClearance = h >= 0.36 ? 1.34 : 1.24;
-    const maxRimRadius = 2.14 - boxRadius;
+    const minTreeClearance = h >= 0.36 ? 1.3 : 1.24;
+    const maxRimRadius = 2.28 - boxRadius;
 
     let bestSlot: PlacedGiftSlot | null = null;
     let bestScore = Infinity;
 
-    for (const minGap of [0.09, 0.03, 0]) {
+    for (const minGap of [0.08, 0.02, 0]) {
       for (const cand of rawCandidates) {
         if (cand.radius < minTreeClearance || cand.radius > maxRimRadius) continue;
         if (isOverlappingFallenLog(cand.x, cand.z, boxRadius)) continue;
@@ -1099,11 +1108,20 @@ function computeIntelligentGiftPlacements(gifts: TreeGift[]): PlacedGiftSlot[] {
     }
 
     if (!bestSlot) {
-      const fallbackAngle = Math.PI * 0.5 + giftIdx * 2.39996;
-      const fallbackR = Math.min(maxRimRadius, Math.max(minTreeClearance, 1.56));
-      const fx = Math.cos(fallbackAngle) * fallbackR;
-      const fz = Math.sin(fallbackAngle) * fallbackR;
-      const rotY = -fallbackAngle + Math.PI * 0.48;
+      let fx = 0;
+      let fz = 1.6;
+      for (let step = 0; step < 36; step++) {
+        const fallbackAngle = Math.PI * 0.5 + (giftIdx + step) * 2.39996;
+        const fallbackR = Math.min(maxRimRadius, Math.max(minTreeClearance, 1.44 + (step % 4) * 0.14));
+        const cx = Math.cos(fallbackAngle) * fallbackR;
+        const cz = Math.sin(fallbackAngle) * fallbackR;
+        if (!isOverlappingFallenLog(cx, cz, boxRadius)) {
+          fx = cx;
+          fz = cz;
+          break;
+        }
+      }
+      const rotY = -Math.atan2(fz, fx) + Math.PI * 0.48;
       const { baseY } = getGiftSnowSupport(fx, fz, rotY, gift.design.shape);
       bestSlot = { x: fx, z: fz, rotY, baseY, radius: boxRadius };
     }
