@@ -250,17 +250,31 @@ export function buildTreeTopper(
       group.add(gem);
     }
   } else if (shapeId === "moon") {
+    // Smooth, authentic crescent moon constructed from exact intersecting outer & inner arcs
     const mShape = new THREE.Shape();
-    mShape.absarc(0, 0, 0.19, -Math.PI * 0.65, Math.PI * 0.65, false);
-    mShape.absarc(0.08, 0, 0.15, Math.PI * 0.56, -Math.PI * 0.56, true);
-    const moonMesh = new THREE.Mesh(createExtrude(mShape, 0.052, 0.022), mainMat);
-    moonMesh.rotation.z = 0.28;
+    const outerR = 0.21;
+    const innerR = 0.165;
+    const offsetX = 0.095; // hollow opens to the +X side
+    // Exact circle-circle intersection X coordinate
+    const ix = (outerR * outerR - innerR * innerR + offsetX * offsetX) / (2 * offsetX);
+    const iy = Math.sqrt(Math.max(0.0001, outerR * outerR - ix * ix));
+    const outerAng = Math.atan2(iy, ix);
+    const innerAng = Math.atan2(iy, ix - offsetX);
+
+    // Outer arc (CCW from bottom tip around left/back to top tip)
+    mShape.absarc(0, 0, outerR, -outerAng, outerAng, false);
+    // Inner arc (CW from top tip back down along smooth concave inner curve to bottom tip)
+    mShape.absarc(offsetX, 0, innerR, innerAng, -innerAng, true);
+    mShape.closePath();
+
+    const moonMesh = new THREE.Mesh(createExtrude(mShape, 0.055, 0.022), mainMat);
+    moonMesh.rotation.z = -0.35;
     group.add(moonMesh);
 
-    // Tiny companion star nestled beside the crescent moon
+    // Tiny companion star nestled cleanly inside the open crescent hollow
     const miniStar = new THREE.Shape();
     for (let i = 0; i < 10; i++) {
-      const r = i % 2 === 0 ? 0.068 : 0.028;
+      const r = i % 2 === 0 ? 0.064 : 0.026;
       const a = (i * Math.PI) / 5 + Math.PI / 2;
       const x = Math.cos(a) * r;
       const y = Math.sin(a) * r;
@@ -269,10 +283,10 @@ export function buildTreeTopper(
     }
     miniStar.closePath();
     const starAccent = new THREE.Mesh(
-      createExtrude(miniStar, 0.032, 0.012),
+      createExtrude(miniStar, 0.028, 0.011),
       goldAccentMat
     );
-    starAccent.position.set(0.11, 0.05, 0.01);
+    starAccent.position.set(0.065, 0.04, 0.008);
     group.add(starAccent);
   } else if (shapeId === "bow") {
     const knot = new THREE.Mesh(new THREE.SphereGeometry(0.055, 16, 14), mainMat);

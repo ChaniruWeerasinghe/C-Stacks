@@ -903,11 +903,11 @@ export function TreeExperience() {
                       className={`w-full rounded-xl border px-3 py-2 md:px-3.5 md:py-2.5 text-[13px] md:text-sm outline-none transition-colors ${
                         newOwnerEmailTouched && ownerEmailError
                           ? isDarkMode
-                            ? "bg-[#2A1B1E] border-[#E06C75] text-[#F5EFE6] placeholder:text-[#A88286] ring-2 ring-[#E06C75]/25"
-                            : "bg-[#FDF4F5] border-[#B91C2E] text-[#1D241F] placeholder:text-[#9A6F74] ring-2 ring-[#B91C2E]/15"
+                            ? "bg-[#2A1B1E] border-[#E06C75] text-[#F5EFE6] placeholder:text-[#A88286] ring-2 ring-[#E06C75]/25 [&:-webkit-autofill]:shadow-[inset_0_0_0_1000px_#2A1B1E] [&:-webkit-autofill]:[-webkit-text-fill-color:#F5EFE6]"
+                            : "bg-[#FDF4F5] border-[#B91C2E] text-[#1D241F] placeholder:text-[#9A6F74] ring-2 ring-[#B91C2E]/15 [&:-webkit-autofill]:shadow-[inset_0_0_0_1000px_#FDF4F5] [&:-webkit-autofill]:[-webkit-text-fill-color:#1D241F]"
                           : isDarkMode
-                            ? "bg-[#1A2A21] border-[#32493B] text-[#F5EFE6] placeholder:text-[#7F9184] focus:border-[#D4AE6A]"
-                            : "bg-[#FAF6EE] border-[#DECFAF] text-[#1D241F] placeholder:text-[#8A928B] focus:border-[#244727]"
+                            ? "bg-[#1A2A21] border-[#32493B] text-[#F5EFE6] placeholder:text-[#7F9184] focus:border-[#D4AE6A] [&:-webkit-autofill]:shadow-[inset_0_0_0_1000px_#1A2A21] [&:-webkit-autofill]:[-webkit-text-fill-color:#F5EFE6]"
+                            : "bg-[#FAF6EE] border-[#DECFAF] text-[#1D241F] placeholder:text-[#8A928B] focus:border-[#244727] [&:-webkit-autofill]:shadow-[inset_0_0_0_1000px_#FAF6EE] [&:-webkit-autofill]:[-webkit-text-fill-color:#1D241F]"
                       }`}
                     />
                     {newOwnerEmailTouched && ownerEmailError && (

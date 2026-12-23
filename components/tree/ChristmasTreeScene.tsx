@@ -31,6 +31,7 @@ import {
   getWovenLinenTexture,
 } from "@/lib/tree/textures";
 import { WinterBirdFlock } from "@/lib/tree/birds";
+import { SnowyBunny } from "@/lib/tree/snowBunny";
 import { buildTreeTopper } from "@/lib/tree/toppers";
 import {
   LiveCardData,
@@ -1205,6 +1206,7 @@ export const ChristmasTreeScene = forwardRef<
   const swayMidRef = useRef<THREE.Group | null>(null);
   const swayTopRef = useRef<THREE.Group | null>(null);
   const birdFlockRef = useRef<WinterBirdFlock | null>(null);
+  const snowBunnyRef = useRef<SnowyBunny | null>(null);
   const baublePivotsRef = useRef<{ group: THREE.Group; phase: number; amp: number }[]>([]);
   const snowClumpsRef = useRef<TreeSnowClumpState[]>([]);
   const dropSnowClumpRef = useRef<(() => void) | null>(null);
@@ -1474,6 +1476,11 @@ export const ChristmasTreeScene = forwardRef<
     scene.add(birdFlock.group);
     birdFlockRef.current = birdFlock;
 
+    // Cute Snowy Bunny hopping between open non-overlapping snow spots
+    const snowBunny = new SnowyBunny();
+    scene.add(snowBunny.group);
+    snowBunnyRef.current = snowBunny;
+
     const applyViewOffset = (w: number, h: number) => {
       if (w >= 768) {
         if (layoutOffsetRef.current === "left-panel") {
@@ -1727,6 +1734,12 @@ export const ChristmasTreeScene = forwardRef<
       return hits.length > 0;
     };
 
+    const hitBunnyFromPointer = (clientX: number, clientY: number): boolean => {
+      updatePointer(clientX, clientY);
+      const hits = raycaster.intersectObjects(snowBunny.group.children, true);
+      return hits.length > 0;
+    };
+
     const hitTreeFromPointer = (clientX: number, clientY: number): boolean => {
       if (!treeMountRef.current) return false;
       updatePointer(clientX, clientY);
@@ -1747,7 +1760,8 @@ export const ChristmasTreeScene = forwardRef<
       if (
         hitBird !== null ||
         hitPerchBranchFromPointer(e.clientX, e.clientY) ||
-        hitFloorBranchFromPointer(e.clientX, e.clientY)
+        hitFloorBranchFromPointer(e.clientX, e.clientY) ||
+        hitBunnyFromPointer(e.clientX, e.clientY)
       ) {
         renderer.domElement.style.cursor = "pointer";
         return;
@@ -1791,18 +1805,25 @@ export const ChristmasTreeScene = forwardRef<
         spawnFloorPuffAt(pt.x, pt.y, pt.z);
         return;
       }
-      // 3. Tap/click the heavy fallen floor log -> puffs snow off the log & hops/invites a bird!
+      // 3. Tap/click the cute snowy bunny -> playful hop + snow puff!
+      if (hitBunnyFromPointer(e.clientX, e.clientY)) {
+        const origin = snowBunny.poke();
+        spawnFloorPuffAt(origin.x, origin.y, origin.z);
+        return;
+      }
+      // 4. Tap/click the heavy fallen floor log -> puffs snow off the log & hops/invites a bird!
       if (hitFloorBranchFromPointer(e.clientX, e.clientY)) {
         const pt = birdFlock.tapFloorBranch(camera);
         spawnFloorPuffAt(pt.x, pt.y + 0.04, pt.z);
         return;
       }
-      // 4. Tapping the tree triggers a playful wind-shake physics impulse + snow flurry + startles perched birds!
+      // 5. Tapping the tree triggers a playful wind-shake physics impulse + snow flurry + startles perched birds & bunny!
       if (hitTreeFromPointer(e.clientX, e.clientY)) {
         treePhysicsRef.current.velZ += (Math.random() > 0.5 ? 1 : -1) * 0.24;
         treePhysicsRef.current.velX += (Math.random() - 0.5) * 0.16;
         snowBurstTriggerRef.current?.();
         birdFlock.startleTreeBirds(camera);
+        snowBunny.startle();
         return;
       }
       // 5. Tapping open snow or sky calls a bird to hop down to that snow patch or peek up close in mid-air!
@@ -2188,6 +2209,9 @@ export const ChristmasTreeScene = forwardRef<
         // Subtle wire-landing impulse on the Christmas tree
         treePhysicsRef.current.velZ += (Math.random() > 0.5 ? 1 : -1) * 0.06;
       });
+
+      // Animate cute snowy bunny hopping between open non-overlapping snow spots
+      snowBunny.update(dt, elapsed);
 
       // Keep preview gift box & live 3D greeting card anchored to OUR camera side (never rotates away with the tree!)
       if (previewMountRef.current && previewMountRef.current.children.length > 0) {
@@ -2610,7 +2634,19 @@ export const ChristmasTreeScene = forwardRef<
     }
     if (openSnowSpots.length > 0) {
       birdFlockRef.current?.setSnowForagePoints(openSnowSpots);
+      snowBunnyRef.current?.setOpenSnowSpots(openSnowSpots);
     }
+
+    // Feed exact world-space gift top heights so the bunny can jump up and sit curiously on top of gifts!
+    const giftTopSpots: THREE.Vector3[] = [];
+    giftMeshMapRef.current.forEach((entry) => {
+      const { h } = getBoxDimensions(entry.gift.design.shape);
+      const topY = entry.baseY + h + 0.032;
+      giftTopSpots.push(
+        new THREE.Vector3(entry.group.position.x, topY, entry.group.position.z)
+      );
+    });
+    snowBunnyRef.current?.setGiftTopSpots(giftTopSpots);
   }, [gifts, newestGiftId, isMobileViewport]);
 
   // 5. Sync live camera-anchored preview gift box while user writes/wraps
