@@ -183,6 +183,7 @@ async function supabaseFetch<T>(
 
 export async function createTree(input: {
   ownerName: string;
+  ownerEmail?: string;
   style: TreeStyleId;
   customization?: TreeCustomization;
 }): Promise<{ tree: ChristmasTreeRecord; ownerToken: string }> {
@@ -191,10 +192,12 @@ export async function createTree(input: {
   const createdAt = new Date().toISOString();
   const unlockDate = getChristmasUnlockDate().toISOString();
   const customization = input.customization ?? DEFAULT_TREE_CUSTOMIZATION;
+  const cleanEmail = input.ownerEmail?.trim() || undefined;
 
   const newTree: ChristmasTreeRecord = {
     id,
     ownerName: input.ownerName.trim(),
+    ...(cleanEmail ? { ownerEmail: cleanEmail } : {}),
     style: input.style,
     customization,
     createdAt,
@@ -214,6 +217,7 @@ export async function createTree(input: {
     body: JSON.stringify({
       id: newTree.id,
       owner_name: newTree.ownerName,
+      ...(cleanEmail ? { owner_email: cleanEmail } : {}),
       style: newTree.style,
       customization: newTree.customization ?? DEFAULT_TREE_CUSTOMIZATION,
       created_at: newTree.createdAt,
@@ -373,6 +377,43 @@ export async function addGiftToTree(input: {
     // ignore
   }
   return gift;
+}
+
+export async function sendKeepsakeEmail(input: {
+  treeId: string;
+  ownerEmail: string;
+}): Promise<{ ok: boolean; count: number }> {
+  if (!isCloudStorageEnabled()) {
+    throw new Error(
+      "Cloud storage is unavailable right now. Please check your connection and try again."
+    );
+  }
+  const cleanTreeId = input.treeId.trim().toLowerCase();
+  const cleanEmail = input.ownerEmail.trim();
+  const response = await fetch(
+    `${SUPABASE_URL}/functions/v1/send-christmas-emails`,
+    {
+      method: "POST",
+      headers: {
+        apikey: SUPABASE_ANON_KEY,
+        Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        treeId: cleanTreeId,
+        ownerEmail: cleanEmail,
+      }),
+    }
+  );
+  const data = (await response.json().catch(() => ({}))) as {
+    ok?: boolean;
+    count?: number;
+    error?: string;
+  };
+  if (!response.ok) {
+    throw new Error(data.error || "Could not send your keepsake email right now.");
+  }
+  return { ok: true, count: data.count ?? 0 };
 }
 
 export function createSampleDemoTree(): ChristmasTreeRecord {

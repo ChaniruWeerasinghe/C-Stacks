@@ -87,6 +87,7 @@ export interface TreeGift {
 export interface ChristmasTreeRecord {
   id: string;
   ownerName: string;
+  ownerEmail?: string;
   style: TreeStyleId;
   customization?: TreeCustomization;
   createdAt: string;
@@ -401,5 +402,14 @@ export function validateGiftMessage(raw: string): string | null {
   const trimmed = raw.trim();
   if (!trimmed) return "Write a short holiday note before placing your gift.";
   if (trimmed.length > 400) return "Message cannot exceed 400 characters.";
+  return null;
+}
+
+export function validateOptionalEmail(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(trimmed)) {
+    return "Please enter a valid email address.";
+  }
   return null;
 }

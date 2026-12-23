@@ -33,6 +33,7 @@ import {
   TreeGift,
   TreeStyleId,
   getCountdownInfo,
+  validateOptionalEmail,
   validatePersonName,
 } from "@/lib/tree/types";
 import {
@@ -44,6 +45,7 @@ import {
   getTreeById,
   isCloudStorageEnabled,
   removeLocalOwnerToken,
+  sendKeepsakeEmail,
   verifyAndSaveOwnerToken,
 } from "@/lib/tree/storage";
 import {
@@ -82,6 +84,8 @@ export function TreeExperience() {
   // Create-tree form state
   const [newOwnerName, setNewOwnerName] = useState("");
   const [newOwnerTouched, setNewOwnerTouched] = useState(false);
+  const [newOwnerEmail, setNewOwnerEmail] = useState("");
+  const [newOwnerEmailTouched, setNewOwnerEmailTouched] = useState(false);
   const [selectedCreateStyle, setSelectedCreateStyle] =
     useState<TreeStyleId>("nordic-pine");
   const [treeCustomization, setTreeCustomization] = useState<TreeCustomization>(
@@ -105,6 +109,12 @@ export function TreeExperience() {
 
   // Inspect / Unwrap gift modal state
   const [selectedGift, setSelectedGift] = useState<TreeGift | null>(null);
+
+  // Christmas Day owner keepsake email unlock panel state
+  const [unlockEmail, setUnlockEmail] = useState("");
+  const [unlockEmailTouched, setUnlockEmailTouched] = useState(false);
+  const [isSendingKeepsake, setIsSendingKeepsake] = useState(false);
+  const [dismissedUnlockPanel, setDismissedUnlockPanel] = useState(false);
 
   // Share modal state
   const [isShareOpen, setIsShareOpen] = useState(false);
@@ -231,6 +241,11 @@ export function TreeExperience() {
     [newOwnerName]
   );
 
+  const ownerEmailError = useMemo(
+    () => validateOptionalEmail(newOwnerEmail),
+    [newOwnerEmail]
+  );
+
   const countdown = useMemo(
     () => getCountdownInfo(tree?.unlockDate),
     [tree?.unlockDate]
@@ -244,9 +259,43 @@ export function TreeExperience() {
     return `https://cstacks.app/tree?t=${tree.id}`;
   }, [tree]);
 
+  const unlockEmailError = useMemo(() => {
+    const trimmed = unlockEmail.trim();
+    if (!trimmed) return "Please enter your email address.";
+    return validateOptionalEmail(trimmed);
+  }, [unlockEmail]);
+
+  const handleSendKeepsakeEmail = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setUnlockEmailTouched(true);
+    if (!tree || unlockEmailError || isSendingKeepsake) return;
+    setIsSendingKeepsake(true);
+    try {
+      const res = await sendKeepsakeEmail({
+        treeId: tree.id,
+        ownerEmail: unlockEmail.trim(),
+      });
+      setDismissedUnlockPanel(true);
+      showToast(
+        res.count > 0
+          ? `Sent all ${res.count} holiday notes to your email!`
+          : "Email saved! Check your inbox."
+      );
+    } catch (err) {
+      showToast(
+        err instanceof Error
+          ? err.message
+          : "Could not send your keepsake email right now."
+      );
+    } finally {
+      setIsSendingKeepsake(false);
+    }
+  };
+
   const handleCreateTree = async (e: React.FormEvent) => {
     e.preventDefault();
     setNewOwnerTouched(true);
+    setNewOwnerEmailTouched(true);
     if (ownerNameError) {
       // Smoothly scroll both the inner desktop panel and mobile viewport right back to the missing field
       if (createPanelRef.current) {
@@ -263,12 +312,14 @@ export function TreeExperience() {
       }
       return;
     }
+    if (ownerEmailError) return;
     if (isCreatingTree) return;
 
     setIsCreatingTree(true);
     try {
       const { tree: created, ownerToken } = await createTree({
         ownerName: newOwnerName.trim(),
+        ownerEmail: newOwnerEmail.trim() || undefined,
         style: selectedCreateStyle,
         customization: treeCustomization,
       });
@@ -777,6 +828,43 @@ export function TreeExperience() {
                     {newOwnerTouched && ownerNameError && (
                       <p className="text-xs text-[#B91C2E] dark:text-[#F2848E] mt-1">
                         {ownerNameError}
+                      </p>
+                    )}
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="owner-email-input"
+                      className="block text-[11px] md:text-xs font-medium mb-1"
+                    >
+                      Email for Dec 25 unlock{" "}
+                      <span className={`font-normal ${mutedText}`}>(optional)</span>
+                    </label>
+                    <input
+                      id="owner-email-input"
+                      type="email"
+                      value={newOwnerEmail}
+                      onChange={(e) => {
+                        setNewOwnerEmail(e.target.value);
+                        if (!newOwnerEmailTouched) setNewOwnerEmailTouched(true);
+                      }}
+                      onBlur={() => setNewOwnerEmailTouched(true)}
+                      placeholder="you@example.com"
+                      maxLength={120}
+                      aria-invalid={Boolean(newOwnerEmailTouched && ownerEmailError)}
+                      className={`w-full rounded-xl border px-3 py-2 md:px-3.5 md:py-2.5 text-[13px] md:text-sm outline-none transition-colors ${
+                        newOwnerEmailTouched && ownerEmailError
+                          ? isDarkMode
+                            ? "bg-[#2A1B1E] border-[#E06C75] text-[#F5EFE6] placeholder:text-[#A88286] ring-2 ring-[#E06C75]/25"
+                            : "bg-[#FDF4F5] border-[#B91C2E] text-[#1D241F] placeholder:text-[#9A6F74] ring-2 ring-[#B91C2E]/15"
+                          : isDarkMode
+                            ? "bg-[#1A2A21] border-[#32493B] text-[#F5EFE6] placeholder:text-[#7F9184] focus:border-[#D4AE6A]"
+                            : "bg-[#FAF6EE] border-[#DECFAF] text-[#1D241F] placeholder:text-[#8A928B] focus:border-[#244727]"
+                      }`}
+                    />
+                    {newOwnerEmailTouched && ownerEmailError && (
+                      <p className="text-xs text-[#B91C2E] dark:text-[#F2848E] mt-1">
+                        {ownerEmailError}
                       </p>
                     )}
                   </div>
@@ -1355,6 +1443,79 @@ export function TreeExperience() {
                 </button>
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Christmas Day Minimal White Keepsake Email Unlock Panel (owners on/after Dec 25) */}
+      {tree && isOwner && countdown.isUnlocked && !dismissedUnlockPanel && tree.gifts.length > 0 && (
+        <div className="fixed inset-0 z-40 flex items-center justify-center p-4 bg-[#0F1813]/65 backdrop-blur-sm">
+          <div className="relative w-full max-w-[430px] rounded-[26px] border border-[#E8E1D4] bg-[#FFFFFF] px-7 pt-9 pb-7 text-center shadow-2xl overflow-hidden text-[#1D241F]">
+            <button
+              type="button"
+              onClick={() => setDismissedUnlockPanel(true)}
+              aria-label="Skip for now"
+              className="absolute top-4 right-4 p-1.5 rounded-full text-[#5C665F] hover:bg-[#F3EFE6] cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+
+            <div className="w-12 h-12 mx-auto mb-4 rounded-full bg-[#EEF3EE] border border-[#D4DFD4] flex items-center justify-center">
+              <Sparkles className="w-5 h-5 text-[#244727]" />
+            </div>
+
+            <p className="text-[11px] font-medium tracking-[0.12em] uppercase text-[#B89146] mb-1.5">
+              December 25 · {tree.gifts.length} gift{tree.gifts.length === 1 ? "" : "s"} ready
+            </p>
+            <h2 className="font-serif italic text-[34px] leading-[1.06] text-[#1D241F] mb-2">
+              Your gifts are ready
+            </h2>
+            <p className="text-[13px] text-[#5C665F] mb-5 max-w-[310px] mx-auto leading-relaxed">
+              Enter your email to receive a keepsake copy of every sealed note under your tree.
+            </p>
+
+            <form onSubmit={handleSendKeepsakeEmail} className="space-y-3 text-left">
+              <div>
+                <label
+                  htmlFor="keepsake-email-input"
+                  className="block text-[11px] font-medium text-[#5C665F] mb-1"
+                >
+                  Your email address
+                </label>
+                <input
+                  id="keepsake-email-input"
+                  type="email"
+                  value={unlockEmail}
+                  onChange={(e) => {
+                    setUnlockEmail(e.target.value);
+                    if (!unlockEmailTouched) setUnlockEmailTouched(true);
+                  }}
+                  onBlur={() => setUnlockEmailTouched(true)}
+                  placeholder="you@example.com"
+                  maxLength={120}
+                  className={`w-full rounded-xl border px-3.5 py-2.5 text-sm outline-none transition-colors ${
+                    unlockEmailTouched && unlockEmailError
+                      ? "bg-[#FDF4F5] border-[#B91C2E] text-[#1D241F]"
+                      : "bg-[#FDFCF9] border-[#DCD4C6] text-[#1D241F] focus:border-[#244727]"
+                  }`}
+                />
+                {unlockEmailTouched && unlockEmailError && (
+                  <p className="text-xs text-[#B91C2E] mt-1">{unlockEmailError}</p>
+                )}
+              </div>
+
+              <button
+                type="submit"
+                disabled={isSendingKeepsake}
+                className="w-full py-3 px-5 rounded-full bg-[#244727] hover:bg-[#1B361E] disabled:opacity-55 text-[#FFFFFF] text-[13.5px] font-medium cursor-pointer"
+              >
+                {isSendingKeepsake ? "Sending your keepsake..." : "Send my gifts & unwrap"}
+              </button>
+            </form>
+
+            <p className="mt-3 text-[11px] text-[#7D867E]">
+              Used only once to deliver your Christmas Day keepsake.
+            </p>
           </div>
         </div>
       )}
