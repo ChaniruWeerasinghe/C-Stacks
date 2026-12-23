@@ -92,6 +92,7 @@ export function TreeExperience() {
     DEFAULT_TREE_CUSTOMIZATION
   );
   const [showMoreOptions, setShowMoreOptions] = useState(false);
+  const [createStep, setCreateStep] = useState<1 | 2>(1);
   const [isCreatingTree, setIsCreatingTree] = useState(false);
 
   // Send-a-gift drawer state (card-first choreography)
@@ -292,8 +293,26 @@ export function TreeExperience() {
     }
   };
 
+  const handleNextCreateStep = () => {
+    setNewOwnerTouched(true);
+    setNewOwnerEmailTouched(true);
+    if (ownerNameError) {
+      ownerNameInputRef.current?.focus({ preventScroll: true });
+      return;
+    }
+    if (ownerEmailError) return;
+    setCreateStep(2);
+    if (createPanelRef.current) {
+      createPanelRef.current.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  };
+
   const handleCreateTree = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (createStep === 1) {
+      handleNextCreateStep();
+      return;
+    }
     setNewOwnerTouched(true);
     setNewOwnerEmailTouched(true);
     if (ownerNameError) {
@@ -794,14 +813,43 @@ export function TreeExperience() {
                   Friends write a card, wrap a 3D gift, and seal it for Dec 25.
                 </p>
 
-                <form onSubmit={handleCreateTree} className="mt-3 md:mt-5 space-y-2.5 md:space-y-4">
-                  <div>
-                    <label
-                      htmlFor="owner-name-input"
-                      className="block text-[11px] md:text-xs font-medium mb-1"
+                <form onSubmit={handleCreateTree} className="mt-3 md:mt-5 space-y-3 md:space-y-4">
+                  {/* Subtle 2-step indicator */}
+                  <div className="flex items-center gap-2 text-[10.5px] font-medium">
+                    <span
+                      className={`px-2 py-0.5 rounded-full border ${
+                        createStep === 1
+                          ? isDarkMode
+                            ? "border-[#D4AE6A]/70 bg-[#D4AE6A]/15 text-[#D4AE6A]"
+                            : "border-[#244727] bg-[#244727]/10 text-[#244727]"
+                          : mutedText
+                      }`}
                     >
-                      Your name
-                    </label>
+                      1. Details
+                    </span>
+                    <span className={`h-px w-3 ${isDarkMode ? "bg-[#2C3F33]" : "bg-[#DDD0BC]"}`} />
+                    <span
+                      className={`px-2 py-0.5 rounded-full border ${
+                        createStep === 2
+                          ? isDarkMode
+                            ? "border-[#D4AE6A]/70 bg-[#D4AE6A]/15 text-[#D4AE6A]"
+                            : "border-[#244727] bg-[#244727]/10 text-[#244727]"
+                          : mutedText
+                      }`}
+                    >
+                      2. Design
+                    </span>
+                  </div>
+
+                  {createStep === 1 && (
+                    <div className="space-y-3">
+                      <div>
+                        <label
+                          htmlFor="owner-name-input"
+                          className="block text-[11px] md:text-xs font-medium mb-1"
+                        >
+                          Your name
+                        </label>
                     <input
                       ref={ownerNameInputRef}
                       id="owner-name-input"
@@ -867,8 +915,20 @@ export function TreeExperience() {
                         {ownerEmailError}
                       </p>
                     )}
-                  </div>
+                      </div>
 
+                      <button
+                        type="button"
+                        onClick={handleNextCreateStep}
+                        className="w-full py-2.5 md:py-3 px-5 rounded-full bg-[#244727] hover:bg-[#1C381F] text-[#FAF7F2] text-[13px] md:text-sm font-medium shadow-md transition-all cursor-pointer"
+                      >
+                        Next: Design your tree
+                      </button>
+                    </div>
+                  )}
+
+                  {createStep === 2 && (
+                    <div className="space-y-3">
                   <div>
                     <div className="flex items-center justify-between mb-1.5">
                       <span className={`text-xs font-medium ${mutedText}`}>
@@ -1121,13 +1181,28 @@ export function TreeExperience() {
                     </div>
                   )}
 
-                  <button
-                    type="submit"
-                    disabled={isCreatingTree}
-                    className="w-full py-2.5 md:py-3 px-5 rounded-full bg-[#244727] hover:bg-[#1C381F] disabled:opacity-55 text-[#FAF7F2] text-[13px] md:text-sm font-medium shadow-md transition-all cursor-pointer"
-                  >
-                    {isCreatingTree ? "Planting your tree..." : "Create my tree"}
-                  </button>
+                  <div className="flex items-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setCreateStep(1)}
+                      className={`py-2.5 md:py-3 px-4 rounded-full border text-[13px] md:text-sm font-medium transition-colors cursor-pointer shrink-0 ${
+                        isDarkMode
+                          ? "border-[#32493B] text-[#F5EFE6] hover:bg-[#1C2C23]"
+                          : "border-[#D8C8B0] text-[#1D241F] hover:bg-[#F3ECE0]"
+                      }`}
+                    >
+                      Back
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={isCreatingTree}
+                      className="flex-1 py-2.5 md:py-3 px-5 rounded-full bg-[#244727] hover:bg-[#1C381F] disabled:opacity-55 text-[#FAF7F2] text-[13px] md:text-sm font-medium shadow-md transition-all cursor-pointer"
+                    >
+                      {isCreatingTree ? "Planting your tree..." : "Create my tree"}
+                    </button>
+                  </div>
+                    </div>
+                  )}
                 </form>
 
                 <div className="mt-2.5 md:mt-4 flex flex-wrap items-center justify-between gap-2 text-xs">
