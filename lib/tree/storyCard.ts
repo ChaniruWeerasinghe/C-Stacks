@@ -3,6 +3,7 @@ export interface StoryCardOptions {
   giftCount: number;
   countdownLabel: string;
   daysLeft: number;
+  shortLabel?: string;
   shareUrl: string;
   treeSnapshotDataUrl: string | null;
   isDarkMode: boolean;
@@ -97,9 +98,10 @@ export async function generateShareStoryCard(
   ctx.fillStyle = muted;
   ctx.font = "500 24px system-ui, -apple-system, sans-serif";
   const topRight =
-    options.daysLeft > 0
+    options.shortLabel ??
+    (options.daysLeft > 0
       ? `${options.daysLeft} ${options.daysLeft === 1 ? "day" : "days"} to go`
-      : "Open now";
+      : "Open now");
   const topRightWidth = ctx.measureText(topRight).width;
   ctx.fillText(topRight, width - 84 - topRightWidth, 114);
 

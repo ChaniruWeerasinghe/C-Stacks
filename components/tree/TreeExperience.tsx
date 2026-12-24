@@ -454,6 +454,7 @@ export function TreeExperience() {
         giftCount: tree.gifts.length,
         countdownLabel: countdown.label,
         daysLeft: countdown.daysLeft,
+        shortLabel: countdown.shortLabel,
         shareUrl,
         treeSnapshotDataUrl: snapshot,
         isDarkMode,
@@ -803,7 +804,13 @@ export function TreeExperience() {
 
                 <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10.5px] md:text-[11px] font-medium mb-1.5 md:mb-2 border border-[#D5B58E]/50 bg-[#D5B58E]/15">
                   <TreePine className="w-3 h-3 text-[#5E714B] dark:text-[#D4AE6A]" />
-                  <span>{countdown.daysLeft > 0 ? `${countdown.daysLeft} days until Christmas` : "Christmas is here"}</span>
+                  <span>
+                    {countdown.isUnlocked
+                      ? "Christmas is here"
+                      : countdown.totalHours <= 24
+                        ? `${countdown.totalHours}h until Christmas`
+                        : `${countdown.daysLeft} days until Christmas`}
+                  </span>
                 </div>
 
                 <h1 className="font-serif italic text-[25px] sm:text-[32px] md:text-[38px] leading-[1.06] tracking-tight">

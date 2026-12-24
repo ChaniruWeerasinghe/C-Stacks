@@ -345,6 +345,8 @@ export function getCountdownInfo(unlockIso?: string): {
   isUnlocked: boolean;
   daysLeft: number;
   hoursLeft: number;
+  totalHours: number;
+  shortLabel: string;
   label: string;
 } {
   const target = unlockIso ? new Date(unlockIso) : getChristmasUnlockDate();
@@ -356,11 +358,13 @@ export function getCountdownInfo(unlockIso?: string): {
       isUnlocked: true,
       daysLeft: 0,
       hoursLeft: 0,
+      totalHours: 0,
+      shortLabel: "Open now",
       label: "Gifts are ready to unwrap!",
     };
   }
 
-  const totalHours = Math.ceil(diffMs / (1000 * 60 * 60));
+  const totalHours = Math.max(1, Math.ceil(diffMs / (1000 * 60 * 60)));
   const daysLeft = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
   const hoursLeft = totalHours % 24;
 
@@ -369,12 +373,14 @@ export function getCountdownInfo(unlockIso?: string): {
     day: "numeric",
   });
 
-  if (daysLeft === 1) {
+  if (totalHours <= 24) {
     return {
       isUnlocked: false,
       daysLeft: 1,
-      hoursLeft,
-      label: `Unlocks tomorrow (${dateText})`,
+      hoursLeft: totalHours,
+      totalHours,
+      shortLabel: `${totalHours}h to go`,
+      label: `Unlocks in ${totalHours}h (${dateText})`,
     };
   }
 
@@ -382,6 +388,8 @@ export function getCountdownInfo(unlockIso?: string): {
     isUnlocked: false,
     daysLeft,
     hoursLeft,
+    totalHours,
+    shortLabel: `${daysLeft} days to go`,
     label: `Unlocks in ${daysLeft} days (${dateText})`,
   };
 }
